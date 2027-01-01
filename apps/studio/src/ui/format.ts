@@ -26,11 +26,11 @@ export function action(from: number, to: number | undefined, width: number): str
 }
 
 export function download(config: Config, groups: Pick<Trial, 'strategy' | 'samples'>[]): void {
-  const lines = ['seed,agents,radius,planner,strategy,tick,covered,accessible,coverage_pct,found,total,active,moves,revisits,conflicts'];
+  const lines = ['seed,agents,radius,planner,strategy,tick,covered,accessible,coverage_pct,found,total,active,moves,revisits,conflicts,carried,safe,messages'];
   for (const { strategy, samples } of groups) {
     for (const p of samples) {
       lines.push([config.seed, config.count, config.radius, config.planner, strategy, p.tick, p.covered,
-        p.accessible, p.coverage.toFixed(4), p.found, p.total, p.active, p.moves, p.revisits, p.conflicts].join(','));
+        p.accessible, p.coverage.toFixed(4), p.found, p.total, p.active, p.moves, p.revisits, p.conflicts, p.carried, p.safe, p.messages].join(','));
     }
   }
   const file = new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
@@ -44,7 +44,8 @@ export function download(config: Config, groups: Pick<Trial, 'strategy' | 'sampl
 export function historyPlot(samples: Sample[]): string {
   const end = samples[samples.length - 1];
   const pts = samples.map(p => {
-    const x = end.tick ? p.tick * 299 / end.tick : 0;
+    const start = samples[0].tick;
+    const x = end.tick > start ? (p.tick - start) * 299 / (end.tick - start) : 0;
     return x.toFixed(1) + ',' + (60 - p.coverage * 0.58).toFixed(1);
   });
   const tail = pts[pts.length - 1].split(',');

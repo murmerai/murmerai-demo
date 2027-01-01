@@ -1,59 +1,89 @@
-import { initial, type Config, type Response, type Trial } from '../../../packages/protocol/src/index.ts';
+import { initial, rescue, type Config, type Response, type Trial } from '../../../packages/protocol/src/index.ts';
+import type { Edit } from '../../../packages/core/src/index.ts';
 import { connect } from './transport.ts';
 import { MapView } from './render/map.ts';
 import type { Layer } from './render/terrain.ts';
-import { button, download, element, input, plannerName, select, strategyName } from './ui/format.ts';
+import { button, download, element, input, select } from './ui/format.ts';
 import { icon, mountIcons } from './ui/icons.ts';
 import { updatePanels } from './ui/inspector.ts';
 import { showTrace } from './ui/trace-dialog.ts';
-import { drawReport } from './ui/report.ts';
+import { drawReport, playback } from './ui/report.ts';
+import { presentation } from './ui/tour.ts';
+import { configure, saveWorld } from './ui/worlds.ts';
+import { liveControls, soundEffects } from './ui/live.ts';
+import { gestures } from './ui/gestures.ts';
 
 export function start(workerUrl: string): void {
   mountIcons();
   const send = connect(workerUrl, receive);
-  const canvas = element<HTMLCanvasElement>('world');
-  const view = new MapView(canvas);
-  let config: Config = { ...initial };
+  const view = new MapView(element<HTMLCanvasElement>('world'));
+  const effects = soundEffects();
+  let config: Config = { ...rescue };
   let frame: Extract<Response, { type: 'frame' }> | undefined;
   let trials: Trial[] = [];
   let reporting = false;
+  let stopPlayback: (() => void) | undefined;
+  let toast = 0;
+  let scrubbing = false;
   const layer = () => select('layer').value as Layer;
   const speed = () => Number(select('speed').value);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const pause = () => send({ type: 'pause' });
   const play = () => send({ type: 'play', speed: speed() });
+  const change = (edit: Edit) => send({ type: 'edit', edit });
+  const snapshot = () => frame!.snapshot;
+  const focus = (id: number) => send({ type: 'focus', id });
+  const resetView = gestures(view, snapshot, change, focus);
+  const clock = input('time');
+  const activeConfig = (): Config => {
+    const rules = frame?.snapshot.rules;
+    return rules ? { ...config, rules, planner: rules.planner, radius: rules.radius } : config;
+  };
 
   function load(preview = 0): void {
-    element('configuration').textContent = [
-      strategyName(config.strategy), plannerName(config.planner), `Seed ${config.seed}`,
-    ].join('  ·  ');
+    resetView();
+    frame = undefined;
     send({ type: 'load', config, preview });
+    if (preview && config.rules?.objective === 'rescue') focus(Math.min(11, config.count - 1));
   }
 
-  function fail(message: string): void {
-    element('failure').hidden = false;
-    element('failure').textContent = message;
-    button('play').disabled = true;
+  function draw(duration = 0) {
+    if (!frame || reporting) return;
+    view.render(frame.snapshot, layer(), duration);
+    updatePanels(frame.snapshot, config, frame.playing, frame.history);
+    if (!scrubbing) {
+      clock.max = String(frame.end);
+      clock.valueAsNumber = frame.snapshot.metrics.tick;
+      element('time-label').textContent = clock.value + ' / ' + frame.end;
+    }
   }
 
   function receive(data: Response): void {
     switch (data.type) {
+      case 'notice':
+        clearTimeout(toast);
+        element('notice').hidden = false;
+        element('notice').textContent = data.message;
+        toast = window.setTimeout(() => { element('notice').hidden = true; }, 3400);
+        break;
       case 'error':
-        fail(data.message);
-        return;
+        element('failure').hidden = false;
+        element('failure').textContent = data.message;
+        button('play').disabled = true;
+        break;
       case 'frame': {
         const moving = data.playing && frame?.snapshot.metrics.tick !== data.snapshot.metrics.tick;
+        effects(frame?.snapshot, data.snapshot, data.playing && !reporting);
         frame = data;
-        if (reporting) return;
-        const duration = moving && !reduced.matches ? 170 / speed() : 0;
-        view.render(data.snapshot, layer(), duration);
-        updatePanels(data.snapshot, config, data.playing, data.history);
-        return;
+        draw(moving && !reduced.matches ? 170 / speed() : 0);
+        break;
       }
       case 'comparison':
         trials = data.trials;
         if (reporting) {
           drawReport(data.config, trials);
+          stopPlayback = playback(trials, data.start);
+          button('sync').disabled = false;
           button('rerun').disabled = false;
           button('export').disabled = false;
         }
@@ -62,75 +92,72 @@ export function start(workerUrl: string): void {
 
   button('play').onclick = () => {
     if (frame?.playing) return pause();
-    if (frame?.snapshot.phase !== 'searching') load();
+    if (frame?.snapshot.phase === 'timeout') change({ kind: 'tune', rules: { limit: 0 } });
+    else if (frame?.snapshot.phase !== 'searching') load();
     play();
   };
   button('step').onclick = () => send({ type: 'step' });
   button('reset').onclick = () => load();
   button('disable').onclick = () => send({ type: 'disable' });
   select('speed').onchange = () => { if (frame?.playing) play(); };
-  select('robot').onchange = () => send({ type: 'focus', id: Number(select('robot').value) });
-  select('layer').onchange = () => {
-    if (frame) view.render(frame.snapshot, layer());
-    element('surface-key').textContent = { private: 'Known', team: 'Explored', scent: 'Signal' }[layer()];
+  select('robot').onchange = () => focus(Number(select('robot').value));
+  function displayLayer() {
+    if (frame) view.render(snapshot(), layer());
+    element('surface-key').textContent = { private: 'Known', team: 'Explored', scent: 'Signal', radio: 'Explored' }[layer()];
+  }
+  select('layer').onchange = displayLayer;
+  button('links').onclick = () => {
+    select('layer').value = 'radio';
+    displayLayer();
+    element('map-panel').scrollIntoView({ block: 'center' });
   };
-  canvas.onclick = event => {
-    const { robot } = view.hit(event);
-    if (robot !== undefined) send({ type: 'focus', id: robot });
+  clock.onkeydown = event => {
+    if (event.key !== 'Home' && event.key !== 'End') return;
+    event.preventDefault();
+    scrubbing = false;
+    send({ type: 'seek', tick: event.key === 'Home' ? 0 : Number(clock.max) });
   };
-  canvas.onmousemove = event => {
-    const { x, y, robot } = view.hit(event);
-    canvas.style.cursor = robot === undefined ? 'crosshair' : 'pointer';
-    const inside = frame && x >= 0 && x < frame.snapshot.width && y >= 0 && y < frame.snapshot.height;
-    element('coordinate').textContent = inside ? `X ${x}   Y ${y}` : '';
+  clock.oninput = () => {
+    if (!scrubbing && frame?.playing) pause();
+    scrubbing = true;
+    element('time-label').textContent = clock.value + ' / ' + clock.max;
   };
-  canvas.onmouseleave = () => { element('coordinate').textContent = ''; };
+  clock.onchange = () => { scrubbing = false; send({ type: 'seek', tick: clock.valueAsNumber }); };
+  button('latest').onclick = () => send({ type: 'seek', tick: Number(clock.max) });
+  button('save-world').onclick = () => saveWorld(snapshot());
   const panel = element('map-panel');
   button('expand').onclick = () => {
     const expanded = panel.classList.toggle('expanded');
     button('expand').innerHTML = icon(expanded ? 'close' : 'expand');
     button('expand').setAttribute('aria-label', expanded ? 'Restore map' : 'Expand map');
   };
-
-  const dialog = element<HTMLDialogElement>('config-dialog');
-  const guide = element<HTMLDialogElement>('guide-dialog');
-  button('trace').onclick = () => {
-    pause();
-    if (frame) showTrace(frame.snapshot);
-  };
-  button('guide').onclick = () => { pause(); guide.showModal(); };
-  button('configure').onclick = () => {
-    pause();
-    input('seed').valueAsNumber = config.seed;
-    input('radius').valueAsNumber = config.radius;
-    input('count').valueAsNumber = config.count;
-    select('strategy').value = config.strategy;
-    select('planner').value = config.planner;
-    dialog.showModal();
+  button('trace').onclick = () => { pause(); if (frame) showTrace(snapshot()); };
+  button('guide').onclick = () => { pause(); element<HTMLDialogElement>('guide-dialog').showModal(); };
+  button('lesson').onclick = () => {
+    config = initial;
+    select('layer').value = 'private';
+    displayLayer();
+    button('flat').click();
+    load(24);
+    panel.scrollIntoView({ block: 'center' });
   };
   for (const close of document.querySelectorAll<HTMLButtonElement>('.close')) {
     close.onclick = () => close.closest('dialog')?.close();
   }
-  element<HTMLFormElement>('form').onsubmit = event => {
-    event.preventDefault();
-    config = {
-      seed: input('seed').valueAsNumber, radius: input('radius').valueAsNumber,
-      count: input('count').valueAsNumber, strategy: select('strategy').value as Config['strategy'],
-      planner: select('planner').value as Config['planner'],
-    };
-    dialog.close();
-    load();
-  };
-
+  presentation(pause);
+  button('review').onclick = () => send({ type: 'seek', tick: snapshot().metrics.tick - 1 });
+  configure(activeConfig, next => { config = next; load(); }, pause);
+  liveControls(snapshot, change);
   function runComparison(): void {
+    stopPlayback?.();
     button('export').disabled = true;
     button('rerun').disabled = true;
+    button('sync').disabled = true;
     element('chart').textContent = 'Running two fresh missions…';
     element('rows').replaceChildren();
     trials = [];
-    send({ type: 'compare', config });
+    send({ type: 'compare', config: activeConfig() });
   }
-
   function navigate(report: boolean): void {
     if (reporting === report) return;
     reporting = report;
@@ -139,21 +166,16 @@ export function start(workerUrl: string): void {
     element('lab').hidden = report;
     element('report').hidden = !report;
     if (report) runComparison();
-    else if (frame) {
-      view.render(frame.snapshot, layer());
-      updatePanels(frame.snapshot, config, frame.playing, frame.history);
-    }
+    else { stopPlayback?.(); draw(); }
   }
-
   button('simulation').onclick = () => navigate(false);
   button('experiments').onclick = () => navigate(true);
   button('rerun').onclick = runComparison;
-  window.addEventListener('resize', () => { if (reporting && trials.length) drawReport(config, trials); });
+  window.addEventListener('resize', () => { if (reporting && trials.length) drawReport(activeConfig(), trials); });
   button('export').onclick = () => {
-    if (reporting) download(config, trials);
-    else if (frame) download(config, [{ strategy: config.strategy, samples: frame.history }]);
+    if (reporting) download(activeConfig(), trials);
+    else if (frame) download(activeConfig(), [{ strategy: config.strategy, samples: frame.history }]);
   };
-
   document.addEventListener('keydown', event => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]') || reporting) return;
     if (event.code === 'Escape' && panel.classList.contains('expanded')) button('expand').click();
@@ -161,11 +183,7 @@ export function start(workerUrl: string): void {
     if (event.code === 'Space' && event.target instanceof HTMLButtonElement && event.target !== button('play')) return;
     const shortcut = new Map([['Space', 'play'], ['KeyN', 'step'], ['KeyR', 'reset'], ['KeyF', 'expand']]);
     const id = shortcut.get(event.code);
-    if (id) {
-      event.preventDefault();
-      button(id).click();
-    }
+    if (id) { event.preventDefault(); button(id).click(); }
   });
-
   load(24);
 }

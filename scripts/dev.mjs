@@ -7,7 +7,7 @@ import { rootDirs } from './modules.mjs';
 
 const mime = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-  '.ttf': 'font/ttf', '.svg': 'image/svg+xml', '.txt': 'text/plain',
+  '.mp3': 'audio/mpeg', '.ttf': 'font/ttf', '.svg': 'image/svg+xml', '.txt': 'text/plain',
 };
 const port = Number(process.env.PORT || 4173);
 const root = resolve('dist');

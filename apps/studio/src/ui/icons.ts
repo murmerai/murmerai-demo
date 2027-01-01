@@ -1,4 +1,13 @@
 const shapes = {
+  radio: '<circle cx="12" cy="12" r="2"/><path d="M8 7a6.5 6.5 0 0 0 0 10M16 7a6.5 6.5 0 0 1 0 10M5 4a11 11 0 0 0 0 16M19 4a11 11 0 0 1 0 16"/>',
+  sound: '<path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+  cursor: '<path d="m4 3 5 17 3-7 7-3zM12 13l7 7"/>',
+  block: '<path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10"/>',
+  erase: '<path d="m3 14 11-11 7 7-10 10H8zM7 10l8 7M9 20h12"/>',
+  clinic: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 12h10m-5-5v10" stroke-width="2.7"/>',
+  lift: '<path d="M3 15v5h18v-5M12 16V3M7 8l5-5 5 5"/>',
+  orbit: '<ellipse cx="12" cy="12" rx="10" ry="5"/><path d="M12 2v20M18 5l3 3-4 1"/>',
   map: '<path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/>',
   chart: '<path d="M3 3v18h18M6 15l5-6 4 3 6-8"/>',
   book: '<path d="M12 6C9 3 5 3 2 4v15q6-2 10 1 4-3 10-1V4Q16 2 12 6v14"/>',

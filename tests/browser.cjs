@@ -8,15 +8,59 @@ async function check(browser, width, url) {
   const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
   const errors = [];
   const network = [];
-  page.on('pageerror', error => errors.push(error.message));
+  page.on('pageerror', error => { errors.push(error.message); console.error(error); });
   page.on('request', request => {
     if (/^https?:/.test(request.url())) network.push(request.url());
   });
   await page.goto(url);
   const control = id => page.locator('#' + id);
-  const waitFor = (id, text) => control(id).filter({ hasText: text }).waitFor({ timeout: 7000 });
+  const waitFor = async (id, text) => {
+    try {
+      await control(id).filter({ hasText: text }).waitFor({ timeout: 7000 });
+    } catch (error) {
+      console.error('Observed', width, id, await control(id).textContent(), await control('failure').textContent());
+      throw error;
+    }
+  };
   await waitFor('tick', '024');
-  assert.equal(await control('coverage').textContent(), '63.7%');
+  await waitFor('carried', '6');
+  await waitFor('safe', '2 / 16');
+  assert.equal(await control('spatial').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth), true);
+  await control('present').click();
+  await waitFor('tour-heading', 'responders');
+  for (let chapter = 0; chapter < 3; chapter++) await control('tour-next').click();
+  await waitFor('tour-trace', '17 expanded');
+  await control('tour-step').press('Home');
+  await waitFor('tour-trace', '0 expanded');
+  for (let chapter = 0; chapter < 3; chapter++) await control('tour-next').click();
+  await waitFor('tick', '024');
+  await control('audio').click();
+  assert.equal(await control('audio').getAttribute('aria-pressed'), 'true');
+  await control('audio').click();
+  await control('why').click();
+  await control('explain').locator('table').waitFor();
+  await page.keyboard.press('Escape');
+  await control('turn').click();
+  await control('links').click();
+  assert.equal(await control('layer').inputValue(), 'radio');
+  await control('tune').click();
+  await control('live-planner').selectOption('bfs');
+  await control('limit').fill('24');
+  await control('limit').press('Tab');
+  await control('live').getByText('Done').click();
+  await waitFor('play', 'Continue');
+  await control('play').click();
+  await waitFor('status', 'Running');
+  await control('play').click();
+  await waitFor('status', 'Paused');
+  await waitFor('configuration', 'No limit');
+  await control('time').press('Home');
+  await waitFor('tick', '000');
+  await control('latest').click();
+  await waitFor('tick', /0[2-4][0-9]/);
+  await control('lesson').click();
+  await waitFor('coverage', '63.7%');
   assert.equal(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth), true);
   assert.equal(await control('failure').isVisible(), false);
   await control('trace').click();
@@ -49,7 +93,75 @@ async function check(browser, width, url) {
   const downloaded = page.waitForEvent('download');
   await control('export').click();
   assert.equal((await downloaded).suggestedFilename(), 'murmur-111-comparison.csv');
+  await control('compare-time').press('End');
+  await waitFor('paired', 'Tick 100');
   await control('simulation').click();
+  await control('configure').click();
+  await control('landscape').selectOption('custom');
+  const kml = '<kml><Document><Placemark><LineString><coordinates>31,30 31.01,30.01 31.02,30</coordinates></LineString></Placemark></Document></kml>';
+  await control('upload').setInputFiles({name: 'Roads.kml', mimeType: 'application/xml', buffer: Buffer.from(kml)});
+  await waitFor('map-note', 'Roads');
+  await control('objective').selectOption('rescue');
+  await control('apply').click();
+  await waitFor('world-name', 'Roads');
+  await control('configure').click();
+  await control('landscape').selectOption('plaza');
+  await control('apply').click();
+  await waitFor('world-name', 'Training Ground');
+  await control('flat').click();
+  await page.locator('[data-tool=agent]').click();
+  const box = await control('world').boundingBox();
+  const unit = Math.min(box.width / 46, box.height / 30);
+  const point = (x, y) => ({x: box.width / 2 + (x - 21.5) * unit, y: box.height / 2 + (y - 13.5) * unit});
+  await control('world').click({ position: point(2, 2) });
+  await waitFor('active', '9 / 9');
+  await page.locator('[data-tool=wall]').click();
+  await control('world').click({ position: point(4, 2) });
+  await waitFor('feed', 'Road blocked');
+  await page.locator('[data-tool=clear]').click();
+  await control('world').click({ position: point(4, 2) });
+  await waitFor('feed', 'Road reopened');
+  await page.locator('[data-tool=person]').click();
+  await control('world').click({ position: point(4, 2) });
+  await waitFor('found', '/ 17');
+  // Import the bundled examples and multiple source formats, including an in-browser raster.
+  const openCustom = async () => {
+    await control('configure').click();
+    await control('landscape').selectOption('custom');
+  };
+  await openCustom();
+  await control('upload').setInputFiles(resolve('docs/examples/courtyard.kml'));
+  await waitFor('map-note', '3 pins');
+  await control('apply').click();
+  await waitFor('world-name', 'courtyard');
+  await openCustom();
+  await control('upload').setInputFiles(resolve('docs/examples/clinic.json'));
+  await waitFor('map-note', 'Clinic drill');
+  await control('apply').click();
+  await waitFor('world-name', 'Clinic drill');
+  await control('speed').selectOption('8');
+  await control('tune').click();
+  await control('live-planner').selectOption('astar');
+  await control('live').getByText('Done').click();
+  await control('play').click();
+  await waitFor('safe', '4 / 4');
+  await waitFor('status', 'Finished');
+  await control('review').click();
+  await waitFor('status', 'Paused');
+  await openCustom();
+  const osm = '<osm><node id="1" lat="30" lon="31"/><node id="2" lat="30.01" lon="31.02"/>' +
+    '<way id="40"><nd ref="1"/><nd ref="2"/><tag k="highway" v="primary"/></way></osm>';
+  await control('upload').setInputFiles({ name: 'Streets.osm', mimeType: 'application/xml', buffer: Buffer.from(osm) });
+  await waitFor('map-note', 'Streets');
+  const geo = { type: 'LineString', coordinates: [[30, 31], [31, 32]] };
+  await control('upload').setInputFiles({ name: 'Lane.geojson', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(geo)) });
+  await waitFor('map-note', 'Lane');
+  await control('upload').setInputFiles(resolve('docs/assets/field.png'));
+  await control('invert').check();
+  await waitFor('map-note', 'field');
+  await control('apply').click();
+  await waitFor('world-name', 'field');
+  await waitFor('tick', '000');
   await control('guide').click();
   await page.keyboard.press('Escape');
   assert.equal(await control('guide-dialog').isVisible(), false);
@@ -59,7 +171,7 @@ async function check(browser, width, url) {
 }
 
 async function main() {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.STUDIO_CHROME });
   try {
     const url = process.env.STUDIO_URL ?? pathToFileURL(resolve('dist/Murmur-Studio.html')).href;
     for (const width of [1366, 390]) await check(browser, width, url);

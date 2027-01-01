@@ -225,3 +225,153 @@ kbd { border: 1px solid #3a4d5d; border-radius: 4px; padding: 2px 5px; color: va
   .viewport::before { aspect-ratio: 1.9; }
   .expanded .viewport::before { display: none; }
 }
+
+/* Mission controls and replay */
+.shell {width:min(1560px,95%)}
+.bar {height:60px}
+.heading {margin:20px 0 16px}
+.title {flex-wrap:wrap}
+.title h1 {overflow-wrap:anywhere}
+button,input,select,dt,.totals span,.fields label,th,.legend>span {font-size:14px}
+.kicker,.micro,#coordinate,#configuration,.status {font-size:12px}
+p {font-size:16px}
+button[aria-pressed=true]:not(nav button){background:#163c36;border-color:#296557;color:var(--mint)}
+.flat i:first-child {right:auto;left:7px}
+.flat select {min-width:150px}
+.flat i:last-child {right:7px}
+.workspace {padding-bottom:16px;grid-template-columns:minmax(0,1fr) clamp(330px,25vw,382px)}
+aside .inspector,aside .summary {flex:0 1 auto;padding:16px 18px;min-width:0}
+aside .inspector {flex:1}
+.plot {height:49px;max-height:65px}
+.coverage {margin:10px 0 0}
+.totals {gap:12px 6px;margin-top:10px;padding-top:12px}
+.totals strong {font-size:21px}
+#safe {color:var(--mint)}
+#carried {color:var(--gold)}
+#purpose {font:13px var(--mono);color:var(--mint);margin-top:10px}
+dl {gap:10px;margin:12px 0}
+dd {font-size:14px}
+.pair {display:flex;gap:8px;margin-top:12px}
+#trace,#why {margin:0;height:36px;flex:1;font-size:13px;padding:0 6px}
+#why {color:var(--mint);background:#142c2c;border-color:#29504b}
+#projection,.camera,.timeline,#brushes,.details,.lesson,.compare,#knobs label {display:flex;align-items:center;gap:8px}
+#projection {gap:1px;padding:2px;border-radius:7px;border:1px solid var(--line);background:#0a141d}
+#projection button {font:13px var(--mono);padding:0 11px;height:27px;border:none;border-radius:5px;background:none;color:#94afbf}
+#projection button[aria-pressed=true] {background:#20433d;color:var(--mint)}
+#world {touch-action:none}
+.viewport::before {aspect-ratio:2.02}
+.camera {position:absolute;right:12px;bottom:12px;gap:4px;flex-direction:column}
+.camera button {background:#0c1b26e6;border-color:#30495b;padding:0;height:30px;width:31px;font:18px var(--mono)}
+#finish,#tip,#notice {max-width:90%;pointer-events:none;z-index:3}
+#tip,#notice {position:absolute;top:12px;left:50%;transform:translateX(-50%);width:max-content;background:#112633f5;padding:8px 14px;border-radius:7px;border:1px solid #3f5768;color:#e8fff9}
+#notice {position:fixed;top:auto;bottom:28px;z-index:10;background:#392621;color:#ffd8bc;border-color:#82594e}
+.legend {min-height:38px;padding:8px 15px;gap:8px 17px}
+.legend>span {font-size:13px}
+.clinic {display:grid;place-content:center;background:#487af1;color:white;font-weight:700}
+.timeline {min-height:42px;padding:4px 14px;color:var(--muted);border-top:1px solid var(--line);gap:14px}
+.timeline output,.compare output {font:13px var(--mono)}
+.timeline input {min-width:0;flex:1}
+.timeline button {height:30px;padding:0 7px}
+input[type=range] {height:20px;padding:0;accent-color:var(--mint);cursor:pointer}
+#brushes {padding:9px 12px;border-top:1px solid var(--line);flex-wrap:wrap;gap:4px}
+#brushes button {height:34px;flex:1;gap:6px;font-size:13px;background:transparent;color:#bdcdd9;padding:0 6px;border-color:transparent}
+#brushes button:hover {background:#20303c}
+#brushes button[aria-pressed=true]{background:#163c36;border-color:#296557;color:var(--mint)}
+#save-world {margin-left:auto}
+.settings {padding:8px 12px}
+.disruption {margin-left:0}
+.survey .rescue-key,.survey [data-tool=base] {display:none}
+.details,.compare {display:grid;grid-template-columns:1.1fr 1fr;align-items:stretch;gap:16px}
+.details section,.lesson {min-width:0;padding:18px 20px}
+.details p,.lesson p {font-size:14px}
+#feed {list-style:none;padding:0;margin:10px 0 0;max-height:180px;overflow:auto;font-size:14px;color:var(--muted)}
+#feed li {display:flex;gap:14px;border-top:1px solid var(--line);padding:8px 0;color:#ccdae5}
+#feed li span:first-child {color:var(--soft);font:13px var(--mono)}
+#feed .radio span+span {color:#94baff}
+#feed .safe span+span {color:var(--mint)}
+#feed .sight span+span {color:var(--gold)}
+#links {height:28px;padding:0 3px}
+#candidates, #explain table {margin-top:12px}
+#reason {width:min(640px,94vw)}
+#explain {overflow:auto}
+.lesson {justify-content:space-between;margin:16px auto 32px}
+#knobs label {margin-top:15px;display:grid;grid-template-columns:145px 1fr 40px}
+#knobs input {min-width:0;width:100%}
+#knobs output {font:14px var(--mono);text-align:right;color:var(--mint)}
+#config-dialog {width:min(620px,94vw)}
+#config-dialog .fields {margin:14px 0;gap:12px}
+#upload {width:100%;padding:6px}
+#preview {width:100%;object-fit:contain;height:132px;image-rendering:pixelated;background:#0b141c;border-radius:7px}
+#map-note {font-size:14px;color:var(--mint)}
+#map-note,#configuration {overflow-wrap:anywhere}
+#config-dialog:has(#apply:disabled) #map-note {color:#ffbd99}
+#importer input[type=checkbox] {display:inline;width:16px;height:16px;accent-color:var(--mint)}
+.fields select {appearance:none;padding-right:29px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='10'%3E%3Cpath d='M2 2l5 5 5-5' fill='none' stroke='%23cee5ed' stroke-width='1.8'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center}
+.compare {grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:16px}
+.compare canvas {background:#071720;display:block;width:100%;margin:12px 0;max-height:36vh;object-fit:contain;border-radius:6px}
+.compare h2 {color:var(--mint)}
+.compare>div+div h2 {color:var(--blue)}
+.experiment .timeline {padding:12px 0 0}
+@media(max-width:1080px) {
+  .tools {gap:4px}
+  #configuration {order:4;width:100%;border:none;padding:3px}
+  #brushes button {flex:1 0 21%}
+}
+@media(max-width:960px) {
+  .workspace,.details {grid-template-columns:minmax(0,1fr)}
+  aside {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tools span {display:none}
+  .bar {height:auto;min-height:58px}
+}
+@media(max-width:730px) {
+  .heading {margin:15px 0}
+  .compare,aside {grid-template-columns:minmax(0,1fr)}
+  .map-size,#step span,.clock i,#configure i {display:none}
+  .camera {right:6px;bottom:6px}
+  .camera button {width:27px;height:27px}
+  .map-tools {height:44px}
+  #projection button {padding:0 7px;font-size:12px}
+  .flat select {min-width:0;font-size:13px;padding:0 22px 0 26px}
+  .flat i:first-child {left:3px}
+  #expand {margin-left:3px;padding:0;width:26px}
+  .clock {gap:4px}
+  .viewport::before {aspect-ratio:1.49}
+  .legend {gap:6px 13px}
+  .legend>span {font-size:12px}
+  .settings {padding:7px 6px}
+  .settings button {font-size:13px;padding:0 7px}
+  .settings #save-world i,.settings #disable i {display:none}
+  .controls {gap:5px}
+  .controls button {padding:0 9px;font-size:13px}
+  .controls #reset,.controls #step {width:34px;padding:0}
+  .controls #play {padding:0 9px}
+  #brushes {padding:7px;gap:4px}
+  #brushes button {font-size:12px;gap:4px;padding:0 3px}
+  .timeline {padding:4px 8px;gap:7px}
+  .lesson {flex-direction:column;align-items:start}
+  #knobs label {grid-template-columns:120px 1fr 38px}
+  .fields input,.fields select {padding-left:7px}
+  #config-dialog .fields {gap:8px}
+  .details section {padding:14px}
+  .shell {width:94%}
+}
+@media(max-width:400px) {
+  #play svg,.flat i:first-child,#tune svg {display:none}
+  .flat select {padding-left:6px}
+  .settings button {padding:0 5px}
+  .controls #play {padding:0 7px}
+}
+#review {margin-top:12px}
+#presentation {width:min(1100px,95vw);padding:clamp(16px,2.5vw,36px)}
+#tour-heading {font-size:clamp(24px,3vw,38px);letter-spacing:-.03em;line-height:1.15}
+#tour-copy {font-size:clamp(16px,1.4vw,19px);line-height:1.5;margin:12px 0 18px;color:#c0d2df}
+#tour-map,#tour-trace {display:block;width:100%;height:clamp(200px,49vh,550px);border-radius:12px}
+#tour-trace svg {width:100%;height:100%}
+#tour-step {margin-top:8px;width:100%}
+.tour-bottom {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px}
+#tour-fact {flex:1;color:var(--mint);font:clamp(14px,1.3vw,17px)/1.6 var(--mono);min-width:220px}
+@media(max-width:730px) {
+  #tour-fact {flex-basis:100%}
+  .tools button {padding:0 8px}
+  #tour-map,#tour-trace {height:clamp(160px,30vh,310px)}
+}

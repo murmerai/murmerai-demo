@@ -1,5 +1,6 @@
+import type { Snapshot } from '../../../../packages/core/src/index.ts';
 import type { Config, Trial } from '../../../../packages/protocol/src/index.ts';
-import { element, formatNumber, percent, plannerName, strategyName } from './format.ts';
+import { button, input, element, formatNumber, percent, plannerName, strategyName } from './format.ts';
 
 export function drawReport(config: Config, trials: Trial[]): void {
   element('conditions').textContent = [
@@ -27,7 +28,61 @@ export function drawReport(config: Config, trials: Trial[]): void {
   element('rows').innerHTML = trials.map(t => {
     const p = t.samples[t.samples.length - 1];
     return `<tr><td>${strategyName(t.strategy)}</td><td>${p.tick}</td><td>${percent(p.coverage)}</td>
-      <td>${p.found} / ${p.total}</td><td>${formatNumber(p.moves)}</td>
-      <td>${formatNumber(p.revisits)}</td><td>${t.phase === 'located' ? 'All found' : 'Budget used'}</td></tr>`;
+      <td>${p.found} / ${p.total}</td><td>${p.safe}</td><td>${formatNumber(p.moves)}</td>
+      <td>${formatNumber(p.revisits)}</td><td>${t.phase === 'evacuated' ? 'Evacuated' : t.phase === 'located' ? 'All found' : 'Budget used'}</td></tr>`;
   }).join('');
+}
+
+/** Scrub both deterministic trials with a common clock. Finished teams hold their last frame. */
+export function playback(trials: Trial[], start: Snapshot): () => void {
+  const range = input('compare-time');
+  const play = button('sync');
+  let timer = 0;
+  function draw() {
+    const t = range.valueAsNumber;
+    element('paired').textContent = 'Tick ' + t;
+    for (const trial of trials) {
+      const id = trial.strategy;
+      const canvas = element<HTMLCanvasElement>(id);
+      const ctx = canvas.getContext('2d')!;
+      const i = Math.min(t, trial.samples.length - 1);
+      const m = trial.samples[i];
+      const track = trial.tracks?.[i];
+      if (!track) continue;
+      const k = 10;
+      canvas.width = start.width * k;
+      canvas.height = start.height * k;
+      function tile(cell: number, color: string, inset = 0) {
+        ctx.fillStyle = color;
+        ctx.fillRect(cell % start.width * k + inset, Math.floor(cell / start.width) * k + inset,
+          k - inset * 2, k - inset * 2);
+      }
+      start.terrain.forEach((kind, c) => { if (kind === 2) tile(c, '#304659'); });
+      if (start.base !== null) tile(start.base, '#5389ff', -3);
+      for (const c of track.waiting) tile(c, '#ffbd68', -1);
+      track.positions.forEach((c, j) => tile(c, track.carrying[j] ? '#ffd88d' :
+        id === 'swarm' ? '#71f0c1' : '#89b3ff', -2));
+      element(id + '-stat').textContent = 'T' + m.tick + ' · ' + m.found + ' found · ' + m.safe +
+        ' safe · ' + m.revisits + ' revisits';
+    }
+  }
+  function stop() {
+    clearInterval(timer);
+    timer = 0;
+    play.textContent = 'Play both';
+  }
+  range.value = '0';
+  range.oninput = () => { stop(); draw(); };
+  play.onclick = () => {
+    if (timer) return stop();
+    if (range.valueAsNumber === 100) range.valueAsNumber = 0;
+    timer = window.setInterval(() => {
+      range.valueAsNumber++;
+      draw();
+      if (range.valueAsNumber >= 100) stop();
+    }, 95);
+    play.textContent = 'Pause';
+  };
+  draw();
+  return stop;
 }
