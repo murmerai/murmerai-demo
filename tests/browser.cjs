@@ -124,6 +124,44 @@ async function check(browser, width, url) {
   await page.locator('[data-tool=person]').click();
   await control('world').click({ position: point(4, 2) });
   await waitFor('found', '/ 17');
+  // Import the bundled examples and multiple source formats, including an in-browser raster.
+  const openCustom = async () => {
+    await control('configure').click();
+    await control('landscape').selectOption('custom');
+  };
+  await openCustom();
+  await control('upload').setInputFiles(resolve('docs/examples/courtyard.kml'));
+  await waitFor('map-note', '3 pins');
+  await control('apply').click();
+  await waitFor('world-name', 'courtyard');
+  await openCustom();
+  await control('upload').setInputFiles(resolve('docs/examples/clinic.json'));
+  await waitFor('map-note', 'Clinic drill');
+  await control('apply').click();
+  await waitFor('world-name', 'Clinic drill');
+  await control('speed').selectOption('8');
+  await control('tune').click();
+  await control('live-planner').selectOption('astar');
+  await control('live').getByText('Done').click();
+  await control('play').click();
+  await waitFor('safe', '4 / 4');
+  await waitFor('status', 'Finished');
+  await control('review').click();
+  await waitFor('status', 'Paused');
+  await openCustom();
+  const osm = '<osm><node id="1" lat="30" lon="31"/><node id="2" lat="30.01" lon="31.02"/>' +
+    '<way id="40"><nd ref="1"/><nd ref="2"/><tag k="highway" v="primary"/></way></osm>';
+  await control('upload').setInputFiles({ name: 'Streets.osm', mimeType: 'application/xml', buffer: Buffer.from(osm) });
+  await waitFor('map-note', 'Streets');
+  const geo = { type: 'LineString', coordinates: [[30, 31], [31, 32]] };
+  await control('upload').setInputFiles({ name: 'Lane.geojson', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(geo)) });
+  await waitFor('map-note', 'Lane');
+  await control('upload').setInputFiles(resolve('docs/assets/field.png'));
+  await control('invert').check();
+  await waitFor('map-note', 'field');
+  await control('apply').click();
+  await waitFor('world-name', 'field');
+  await waitFor('tick', '000');
   await control('guide').click();
   await page.keyboard.press('Escape');
   assert.equal(await control('guide-dialog').isVisible(), false);
