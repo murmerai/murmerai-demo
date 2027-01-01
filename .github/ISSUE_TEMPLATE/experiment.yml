@@ -1,0 +1,17 @@
+name: Experiment proposal
+description: Propose a policy, scenario or measurable comparison.
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Research question
+      description: What outcome would contradict your hypothesis?
+    validations:
+      required: true
+  - type: textarea
+    id: design
+    attributes:
+      label: Controls and measurements
+      description: Identify the baseline, changed variables, seeds, stopping rule and units.
+    validations:
+      required: true

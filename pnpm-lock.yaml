@@ -1,0 +1,62 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .: {}
+
+  apps/studio:
+    dependencies:
+      '@mermerai/behaviors':
+        specifier: workspace:*
+        version: link:../../packages/behaviors
+      '@mermerai/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@mermerai/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@mermerai/scenarios':
+        specifier: workspace:*
+        version: link:../../packages/scenarios
+
+  packages/behaviors:
+    dependencies:
+      '@mermerai/core':
+        specifier: workspace:*
+        version: link:../core
+      '@mermerai/search':
+        specifier: workspace:*
+        version: link:../search
+
+  packages/core:
+    dependencies:
+      '@mermerai/search':
+        specifier: workspace:*
+        version: link:../search
+
+  packages/protocol:
+    dependencies:
+      '@mermerai/behaviors':
+        specifier: workspace:*
+        version: link:../behaviors
+      '@mermerai/core':
+        specifier: workspace:*
+        version: link:../core
+      '@mermerai/search':
+        specifier: workspace:*
+        version: link:../search
+
+  packages/scenarios:
+    dependencies:
+      '@mermerai/core':
+        specifier: workspace:*
+        version: link:../core
+      '@mermerai/search':
+        specifier: workspace:*
+        version: link:../search
+
+  packages/search: {}

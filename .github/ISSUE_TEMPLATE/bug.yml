@@ -1,0 +1,21 @@
+name: Bug report
+description: Report an unexpected result in the engine or Studio.
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      description: Include the seed, team size, radius, planner, policy, tick and any interventions.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and observed behavior
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Commit and environment
+      placeholder: Commit hash, Node or browser version, operating system

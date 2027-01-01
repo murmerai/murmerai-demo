@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c1118">
+  <meta name="description" content="Explore cooperative search, local perception and path planning with a swarm of simulated robots.">
+  <title>Murmur Studio · Search &amp; rescue</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="studio.css">
+</head>
+<body>
+  <header>
+    <div class="shell bar">
+      <div class="brand"><img src="mark.svg" width="33" height="28" alt="">Murmur</div>
+      <nav aria-label="Workspace">
+        <button id="simulation" aria-pressed="true"><i data-icon="map"></i>Simulation</button>
+        <button id="experiments" aria-pressed="false"><i data-icon="chart"></i>Experiments</button>
+      </nav>
+      <div class="tools">
+        <button id="guide" class="ghost" aria-label="Field guide"><i data-icon="book"></i><span>Field guide</span></button>
+        <button id="export" aria-label="Export CSV" title="Download measured values as CSV"><i data-icon="download"></i><span>Export CSV</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div id="failure" role="alert" hidden></div>
+    <section id="lab" aria-label="Simulation">
+      <div class="heading">
+        <div>
+          <div class="kicker"><i data-icon="radar"></i>Search &amp; rescue</div>
+          <div class="title"><h1>Harbor District</h1><span id="status" class="status">Preparing</span></div>
+        </div>
+        <div class="controls">
+          <button id="reset" title="Restart this seed at tick 0 (R)" aria-label="Reset simulation"><i data-icon="reset"></i></button>
+          <button id="step" title="Advance one tick (N)" aria-label="Step one tick"><i data-icon="step"></i><span>Step</span></button>
+          <label class="select" title="Simulation speed">
+            <select id="speed" aria-label="Simulation speed">
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+            </select><i data-icon="down"></i>
+          </label>
+          <button class="primary" id="play" title="Play or pause (Space)" disabled><i data-icon="play"></i>Run simulation</button>
+        </div>
+      </div>
+
+      <div class="workspace">
+        <div class="field">
+          <section id="map-panel" class="panel map-panel" aria-label="Search area">
+            <div class="map-tools">
+              <label class="select flat">
+                <i data-icon="layers"></i>
+                <select id="layer" aria-label="Map layer">
+                  <option value="team">Team view</option>
+                  <option value="private">Agent memory</option>
+                  <option value="scent">Pheromones</option>
+                </select><i data-icon="down"></i>
+              </label>
+              <span class="map-size micro">72 × 40</span>
+              <div class="clock micro"><i data-icon="timer"></i>Tick <b id="tick">000</b></div>
+              <button id="expand" class="ghost" aria-label="Expand map" title="Expand or restore map (F)"><i data-icon="expand"></i></button>
+            </div>
+            <div class="viewport">
+              <canvas id="world" aria-label="Live grid. Choose a robot on the map or use the agent selector."></canvas>
+              <div id="finish" role="status" hidden></div>
+            </div>
+            <div class="legend">
+              <span><i data-icon="agent"></i>Agent</span><span><i data-icon="target"></i>Survivor</span>
+              <span><b class="tile explored"></b><span id="surface-key">Explored</span></span>
+              <span><b class="tile wall"></b>Obstacle</span>
+              <span><b class="dash"></b>Route</span>
+              <span class="micro" id="coordinate"></span>
+            </div>
+          </section>
+
+          <section class="panel settings" aria-label="Current configuration">
+            <button class="ghost" id="configure" title="Configure a new run"><i data-icon="settings"></i>Configure</button>
+            <span id="configuration"></span>
+            <button class="ghost disruption" id="disable" title="Disable half of the remaining agents"><i data-icon="bolt"></i>Disable 50%</button>
+          </section>
+        </div>
+        <aside>
+          <section class="panel summary">
+            <div class="section-head"><h2>Mission overview</h2><i data-icon="pulse"></i></div>
+            <div class="coverage"><span>Area coverage</span><strong id="coverage">—</strong></div>
+            <div id="history" class="plot"></div>
+            <div class="totals">
+              <div><span><i data-icon="target"></i>Survivors found</span><strong id="found">—</strong></div>
+              <div><span><i data-icon="agent"></i>Active agents</span><strong id="active">—</strong></div>
+              <div><span><i data-icon="moves"></i>Total moves</span><strong id="moves">—</strong></div>
+              <div title="Moves that enter a cell previously visited by any agent"><span><i data-icon="repeat"></i>Revisit rate</span><strong id="repeat">—</strong></div>
+            </div>
+          </section>
+          <section class="panel inspector">
+            <div class="section-head">
+              <h2>Agent inspector</h2>
+              <label class="select robot"><select id="robot" aria-label="Inspect agent"></select><i data-icon="down"></i></label>
+            </div>
+            <dl>
+              <div><dt>Position</dt><dd id="position"></dd></div>
+              <div><dt>Frontier goal</dt><dd id="goal"></dd></div>
+              <div><dt>Next action</dt><dd id="action"></dd></div>
+              <div><dt>Utility score</dt><dd id="utility"></dd></div>
+            </dl>
+            <table class="search-table">
+              <thead><tr><th>Planner</th><th>Cost</th><th>Expanded</th></tr></thead>
+              <tbody id="routes"></tbody>
+            </table>
+            <button id="trace" disabled><i data-icon="route"></i>Trace search</button>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <section id="report" hidden aria-label="Experiments">
+      <div class="heading">
+        <div><div class="kicker"><i data-icon="chart"></i>Paired experiment</div><h1>Exploration strategies</h1></div>
+        <button class="primary" id="rerun"><i data-icon="play"></i>Run comparison</button>
+      </div>
+      <div class="panel experiment">
+        <div class="section-head"><h2>Area coverage over time</h2><div id="series"></div></div>
+        <p class="micro" id="conditions"></p>
+        <div id="chart" role="status"></div>
+        <div class="scroll"><table id="results">
+          <thead><tr><th>Strategy</th><th>Ticks</th><th>Coverage</th><th>Found</th><th>Moves</th><th>Revisits</th><th>Status</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table></div>
+      </div>
+      <div class="panel notes">
+        <h2>Reading the experiment</h2>
+        <p>Both teams start on identical maps with identical sensors, start positions and navigation settings.
+          Swarm agents avoid recent traces and nearby crowds. Independent agents only rank information gain and distance.
+          Both obey the same collision rules.</p>
+        <p>Each run stops at 100 ticks or when every survivor is located. The curve ends at the last observation.
+          The experiment uses fresh robots, so any agents you disabled in the simulation stay out of this comparison.
+          Change the seed in Configure to repeat the experiment on another map.</p>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="config-dialog" aria-labelledby="config-title">
+    <form id="form">
+      <div class="section-head"><h2 id="config-title">Configure mission</h2>
+        <button type="button" class="ghost close" aria-label="Close configuration"><i data-icon="close"></i></button></div>
+      <p>Start from tick 0 on a reproducible search grid. Applying changes replaces the current run.</p>
+      <div class="fields">
+        <label>Map seed<input id="seed" required type="number" min="0" max="4294967295" step="1"></label>
+        <label>Agents<input id="count" required type="number" min="1" max="200" step="1"></label>
+        <label>Strategy<select id="strategy"><option value="swarm">Swarm</option><option value="independent">Independent</option></select></label>
+        <label>Planner<select id="planner"><option value="astar">A*</option><option value="bfs">BFS</option></select></label>
+        <label>Sensor range (cells)<input id="radius" required type="number" min="1" max="6"></label>
+      </div>
+      <div class="dialog-actions"><button class="close" type="button">Cancel</button><button class="primary" type="submit">Apply &amp; reset</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="trace-dialog" aria-labelledby="trace-title">
+    <div class="section-head"><h2 id="trace-title">Trace search</h2>
+      <button class="ghost close" aria-label="Close trace"><i data-icon="close"></i></button></div>
+    <p>Both planners search the same known cells. Drag the slider to compare the order in which they expand nodes.</p>
+    <div id="trace-output"></div>
+    <div class="section-head"><label for="expansion">Expansions shown</label><output id="expansion-label" for="expansion"></output></div>
+    <input id="expansion" type="range" min="0" max="1" step="1" value="0">
+    <p><b>S</b> marks the start and counts as the first expansion. <b>G</b> marks the goal.
+      Numbers show expansion order. Dots mark intermediate cells on each completed route.</p>
+  </dialog>
+
+  <dialog id="guide-dialog" aria-labelledby="guide-title">
+    <div class="section-head"><h2 id="guide-title">Field guide</h2>
+      <button class="ghost close" aria-label="Close guide"><i data-icon="close"></i></button></div>
+    <h3>Find all 16 survivors</h3>
+    <p>The example opens paused after 24 computed ticks. Reset returns to tick 0. Each agent can move one cell per tick or wait.
+      Its sensor reaches along open paths and stops at walls. Seeing a survivor counts as a discovery.</p>
+    <h3>Follow one decision</h3>
+    <p>Select a mint arrow, switch to Agent memory and step forward. A frontier is an open cell next to unknown space.
+      An agent scores frontiers and plans a route on its own map. Its next step can lose a collision and be replanned.</p>
+    <h3>Compare search methods</h3>
+    <p>The highlighted planner controls movement. Each row solves the same problem. Use Trace search to inspect the expansion order. Cost counts moves.
+      Expanded counts cells whose neighbors were examined, excluding the goal. A* uses Manhattan distance. BFS explores by depth.</p>
+    <h3>Test cooperation</h3>
+    <p>Pheromones shows fading traces of movement. Swarm agents sense these locally. Disable 50% removes half the active team, rounded up.
+      Experiments compares two fresh teams. Coverage counts distinct open cells sensed by the team. The mission ends after 500 ticks if incomplete.</p>
+    <div class="keys"><kbd>Space</kbd>Play / pause <kbd>N</kbd>Step <kbd>R</kbd>Reset <kbd>F</kbd>Map</div>
+  </dialog>
+
+  <script type="module" src="start.js"></script>
+</body>
+</html>

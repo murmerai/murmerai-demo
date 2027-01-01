@@ -1,0 +1,33 @@
+name: Check pull request route
+
+on:
+  pull_request:
+    branches: [dev, main]
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  branch-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validate source and target
+        env:
+          SOURCE: ${{ github.head_ref }}
+          TARGET: ${{ github.base_ref }}
+          FROM_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        shell: bash
+        run: |
+          if [[ "$TARGET" == main ]]; then
+            if [[ "$FROM_REPO" == "$GITHUB_REPOSITORY" && "$SOURCE" =~ ^(dev|hotfix/.+)$ ]]; then
+              exit 0
+            fi
+            echo "::error::Open a release from dev or a hotfix from hotfix/* in this repository."
+            exit 1
+          fi
+          if [[ ! "$SOURCE" =~ ^(feat|fix|test|refactor|docs|chore|perf|ci|hotfix)/.+$ ]]; then
+            echo "::error::Use a topic branch such as feat/sensor-range when targeting dev."
+            exit 1
+          fi

@@ -1,0 +1,66 @@
+name: Verify Murmur
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: murmur-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Enforce workspace boundaries, run tests and verify the portable build
+        run: npm run check
+      - name: Type-check all production modules
+        run: npm run typecheck
+      - name: Reproduce tracked experiments
+        run: |
+          node benchmarks/run.mjs --save
+          git diff --exit-code -- benchmarks/reference.csv
+      - name: Keep the offline demonstration
+        uses: actions/upload-artifact@v4
+        with:
+          name: Murmur-Studio
+          path: dist/Murmur-Studio.html
+          if-no-files-found: error
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install isolated browser test tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui" --no-audit --no-fund --ignore-scripts playwright@1.56.1
+          "$RUNNER_TEMP/ui/node_modules/.bin/playwright" install --with-deps chromium
+      - run: npm run build
+      - name: Check the offline file at desktop and mobile widths
+        run: NODE_PATH="$RUNNER_TEMP/ui/node_modules" npm run smoke
+      - name: Check the static site
+        run: |
+          node scripts/dev.mjs &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --fail --retry 8 --retry-delay 1 --retry-connrefused http://127.0.0.1:4173/ -o /dev/null
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" STUDIO_URL=http://127.0.0.1:4173/ npm run smoke
