@@ -170,12 +170,88 @@ async function check(browser, width, url) {
   await page.close();
 }
 
+/** Count actual selected-vehicle paints on the live canvas. Elapsed time is
+ * diagnostic only. Runner throughput is not a promise about a user's GPU. */
+async function checkMotion(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const control = id => page.locator('#' + id);
+  const waitFor = (id, text) => control(id).filter({ hasText: text }).waitFor({ timeout: 8000 });
+  await page.goto(url);
+  await waitFor('tick', '024');
+  await control('configure').click();
+  await control('landscape').selectOption('custom');
+  const cell = (x, y) => x + 44 * y;
+  const fixture = { name: 'Motion drill', width: 44, height: 28, cells: Array(44 * 28).fill(1),
+    starts: [cell(20, 12)], targets: [cell(23, 12)], base: cell(8, 12) };
+  await control('upload').setInputFiles({ name: 'motion.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(fixture)) });
+  await waitFor('map-note', 'Motion drill');
+  await control('apply').click();
+  await waitFor('world-name', 'Motion drill');
+  await control('flat').click();
+  await control('tune').click();
+  await control('motion').selectOption('smooth');
+  await control('t-handling').press('ArrowRight');
+  await control('t-handling').press('ArrowRight');
+  await waitFor('v-handling', '2');
+  await control('live').getByText('Done').click();
+  await page.locator('[data-tool=dispatch]').click();
+  const box = await control('world').boundingBox();
+  const unit = Math.min(box.width / 46, box.height / 30);
+  const send = () => control('world').click({position: {
+    x: box.width / 2 + 1.5 * unit, y: box.height / 2 - 1.5 * unit,
+  }});
+  await send();
+  await waitFor('purpose', 'Priority pickup');
+  await control('release').click();
+  await waitFor('purpose', 'Approaching pickup');
+  await send();
+  await waitFor('purpose', 'Priority pickup');
+  await page.evaluate(() => {
+    const ctx = document.getElementById('world').getContext('2d');
+    const original = ctx.fillText.bind(ctx);
+    window.motionSamples = [];
+    ctx.fillText = (id, x, y, ...args) => {
+      if (id === 'A-01') window.motionSamples.push({ time: performance.now(), x });
+      return original(id, x, y, ...args);
+    };
+  });
+  await control('play').click();
+  await waitFor('tick', /01[2-8]/);
+  await control('play').click();
+  await waitFor('status', 'Paused');
+  const samples = await page.evaluate(() => window.motionSamples);
+  const ticks = Number(await control('tick').textContent());
+  const positions = new Set(samples.map(s => s.x.toFixed(3))).size;
+  const elapsed = samples.at(-1).time - samples[0].time;
+  const gaps = samples.slice(1).map((s, i) => s.time - samples[i].time).sort((a,b) => a - b);
+  console.log('Motion drill', { ticks, positions, paints: samples.length,
+    paintsPerSecond: Math.round((samples.length - 1) * 1000 / elapsed),
+    p95GapMs: Math.round(gaps[Math.floor(gaps.length * 0.95)]) });
+  assert.ok(positions > ticks + 2, 'Expected intermediate positions between confirmed ticks');
+  await control('follow').click();
+  await waitFor('tracked', 'A-01');
+  await control('spatial').click();
+  await control('links').click();
+  await control('play').click();
+  await waitFor('safe', '1 / 1');
+  await waitFor('tick', '021');
+  await control('fit').click();
+  assert.equal(await control('follow').getAttribute('aria-pressed'), 'false');
+  assert.equal(await control('failure').isVisible(), false);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function main() {
   const browser = await chromium.launch({ executablePath: process.env.STUDIO_CHROME });
   try {
     const url = process.env.STUDIO_URL ?? pathToFileURL(resolve('dist/Murmur-Studio.html')).href;
     for (const width of [1366, 390]) await check(browser, width, url);
-    console.log('Desktop and phone smoke tests passed');
+    await checkMotion(browser, url);
+    console.log('Desktop, phone and motion smoke tests passed');
   } finally {
     await browser.close();
   }
