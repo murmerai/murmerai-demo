@@ -35,8 +35,13 @@ export class Incident {
   }
 
   report(cell: number, units: Responder[]): void {
-    this.#cases.push({ cell, state: 'waiting' });
     this.#metrics.total++;
+    if (this.base === null) {
+      this.#cases.push({ cell, state: 'hidden' });
+      this.record('edit', 'Search area updated', -1);
+      return;
+    }
+    this.#cases.push({ cell, state: 'waiting' });
     this.#metrics.found++;
     this.broadcast(cell, units);
     this.record('dispatch', 'New distress call', cell);

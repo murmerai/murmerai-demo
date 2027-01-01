@@ -8,6 +8,7 @@ import { icon, mountIcons } from './ui/icons.ts';
 import { updatePanels } from './ui/inspector.ts';
 import { showTrace } from './ui/trace-dialog.ts';
 import { drawReport, playback } from './ui/report.ts';
+import { presentation } from './ui/tour.ts';
 import { configure, saveWorld } from './ui/worlds.ts';
 import { liveControls, soundEffects } from './ui/live.ts';
 import { gestures } from './ui/gestures.ts';
@@ -72,7 +73,7 @@ export function start(workerUrl: string): void {
         break;
       case 'frame': {
         const moving = data.playing && frame?.snapshot.metrics.tick !== data.snapshot.metrics.tick;
-        if (frame && !reporting) effects(frame.snapshot, data.snapshot);
+        effects(frame?.snapshot, data.snapshot, data.playing && !reporting);
         frame = data;
         draw(moving && !reduced.matches ? 170 / speed() : 0);
         break;
@@ -143,6 +144,8 @@ export function start(workerUrl: string): void {
   for (const close of document.querySelectorAll<HTMLButtonElement>('.close')) {
     close.onclick = () => close.closest('dialog')?.close();
   }
+  presentation(pause);
+  button('review').onclick = () => send({ type: 'seek', tick: snapshot().metrics.tick - 1 });
   configure(activeConfig, next => { config = next; load(); }, pause);
   liveControls(snapshot, change);
   function runComparison(): void {

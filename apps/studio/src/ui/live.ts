@@ -51,7 +51,14 @@ export function liveControls(get: () => Snapshot, edit: (change: Edit) => void):
 export function soundEffects() {
   const toggle = button('audio');
   let enabled = false;
+  const drive = element<HTMLAudioElement>('drive');
+  let rolling = false;
   let last = -1000;
+  drive.volume = 0.38;
+  function motor(): void {
+    if (!rolling || !enabled) drive.pause();
+    else if (drive.paused) void drive.play().catch(() => { toggle.title = 'Enable audio in your browser'; });
+  }
   const cue = (name: string) => {
     if (!enabled || performance.now() - last < 140) return;
     last = performance.now();
@@ -64,10 +71,14 @@ export function soundEffects() {
     enabled = !enabled;
     toggle.setAttribute('aria-pressed', String(enabled));
     toggle.querySelector('span')!.textContent = enabled ? 'Sound on' : 'Sound off';
+    toggle.setAttribute('aria-label', enabled ? 'Mute sound' : 'Enable sound');
+    motor();
     if (enabled) cue('radio');
     else document.querySelectorAll('audio').forEach(a => a.pause());
   };
-  return (before: Snapshot, after: Snapshot) => {
+  return (before: Snapshot | undefined, after: Snapshot, playing: boolean) => {
+    if (rolling !== playing) { rolling = playing; motor(); }
+    if (!before) return;
     const a = before.metrics, b = after.metrics;
     if (b.tick < a.tick || b.tick > a.tick + 1) return;
     if (b.safe > a.safe) cue('dock');

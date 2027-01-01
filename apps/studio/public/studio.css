@@ -361,3 +361,17 @@ input[type=range] {height:20px;padding:0;accent-color:var(--mint);cursor:pointer
   .settings button {padding:0 5px}
   .controls #play {padding:0 7px}
 }
+#review {margin-top:12px}
+#presentation {width:min(1100px,95vw);padding:clamp(16px,2.5vw,36px)}
+#tour-heading {font-size:clamp(24px,3vw,38px);letter-spacing:-.03em;line-height:1.15}
+#tour-copy {font-size:clamp(16px,1.4vw,19px);line-height:1.5;margin:12px 0 18px;color:#c0d2df}
+#tour-map,#tour-trace {display:block;width:100%;height:clamp(200px,49vh,550px);border-radius:12px}
+#tour-trace svg {width:100%;height:100%}
+#tour-step {margin-top:8px;width:100%}
+.tour-bottom {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px}
+#tour-fact {flex:1;color:var(--mint);font:clamp(14px,1.3vw,17px)/1.6 var(--mono);min-width:220px}
+@media(max-width:730px) {
+  #tour-fact {flex-basis:100%}
+  .tools button {padding:0 8px}
+  #tour-map,#tour-trace {height:clamp(160px,30vh,310px)}
+}

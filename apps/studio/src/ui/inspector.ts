@@ -32,8 +32,9 @@ export function updatePanels(frame: Snapshot, config: Config, playing: boolean, 
   const done = frame.phase !== 'searching';
   const status = element('status');
   status.classList.toggle('live', playing);
-  status.textContent = done ? 'Finished' : playing ? 'Running' : 'Paused';
+  status.textContent = frame.phase === 'timeout' ? 'Budget pause' : done ? 'Finished' : playing ? 'Running' : 'Paused';
   button('play').disabled = false;
+  button('review').hidden = !done || !m.tick;
   button('step').disabled = done;
   button('disable').disabled = done;
   button('export').disabled = false;

@@ -27,6 +27,17 @@ async function check(browser, width, url) {
   await waitFor('safe', '2 / 16');
   assert.equal(await control('spatial').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth), true);
+  await control('present').click();
+  await waitFor('tour-heading', 'responders');
+  for (let chapter = 0; chapter < 3; chapter++) await control('tour-next').click();
+  await waitFor('tour-trace', '17 expanded');
+  await control('tour-step').press('Home');
+  await waitFor('tour-trace', '0 expanded');
+  for (let chapter = 0; chapter < 3; chapter++) await control('tour-next').click();
+  await waitFor('tick', '024');
+  await control('audio').click();
+  assert.equal(await control('audio').getAttribute('aria-pressed'), 'true');
+  await control('audio').click();
   await control('why').click();
   await control('explain').locator('table').waitFor();
   await page.keyboard.press('Escape');
@@ -122,7 +133,7 @@ async function check(browser, width, url) {
 }
 
 async function main() {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.STUDIO_CHROME });
   try {
     const url = process.env.STUDIO_URL ?? pathToFileURL(resolve('dist/Murmur-Studio.html')).href;
     for (const width of [1366, 390]) await check(browser, width, url);

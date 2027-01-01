@@ -1,4 +1,4 @@
-import type { Snapshot } from "../../../../packages/core/src/index.ts";
+import type { Snapshot } from '../../../../packages/core/src/index.ts';
 import type { Config, Trial } from '../../../../packages/protocol/src/index.ts';
 import { button, input, element, formatNumber, percent, plannerName, strategyName } from './format.ts';
 

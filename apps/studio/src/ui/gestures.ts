@@ -17,7 +17,7 @@ export function gestures(view: MapView, get: () => Snapshot, edit: (change: Edit
   function choose(name: keyof typeof hints) {
     tool = name;
     for (const b of tools) b.setAttribute('aria-pressed', String(b.dataset.tool === name));
-    element('tip').textContent = hints[tool];
+    element('tip').textContent = tool === 'person' && get()?.base === null ? 'Click to place a hidden survivor' : hints[tool];
     element('tip').hidden = !hints[tool];
     canvas.style.cursor = tool === 'inspect' ? 'grab' : 'crosshair';
   }

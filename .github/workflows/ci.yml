@@ -54,7 +54,13 @@ jobs:
       - name: Install isolated browser test tools
         run: |
           npm install --prefix "$RUNNER_TEMP/ui" --no-audit --no-fund --ignore-scripts playwright@1.56.1
-          "$RUNNER_TEMP/ui/node_modules/.bin/playwright" install --with-deps chromium
+          # Prefer runner Chrome so a browser mirror or apt outage cannot stall both suites.
+          if command -v google-chrome >/dev/null; then
+            google-chrome --version
+            echo "STUDIO_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            "$RUNNER_TEMP/ui/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+          fi
       - run: npm run build
       - name: Check the offline file at desktop and mobile widths
         run: NODE_PATH="$RUNNER_TEMP/ui/node_modules" npm run smoke

@@ -18,6 +18,7 @@
         <button id="experiments" aria-pressed="false"><i data-icon="chart"></i>Experiments</button>
       </nav>
       <div class="tools">
+        <button id="present" class="ghost" aria-label="Present" title="Present the course demo"><i data-icon="play"></i><span>Present</span></button>
         <button id="audio" class="ghost" aria-label="Enable sound" aria-pressed="false" title="Field sound effects"><i data-icon="sound"></i><span>Sound off</span></button>
         <button id="guide" class="ghost" aria-label="Field guide"><i data-icon="book"></i><span>Field guide</span></button>
         <button id="export" aria-label="Export CSV" title="Download measured values as CSV"><i data-icon="download"></i><span>Export CSV</span></button>
@@ -136,6 +137,7 @@
               <thead><tr><th>Planner</th><th>Cost</th><th>Expanded</th></tr></thead>
               <tbody id="routes"></tbody>
             </table>
+            <button id="review" hidden>Review previous tick</button>
             <div class="pair"><button id="why">Why this move?</button><button id="trace" disabled><i data-icon="route"></i>Trace search</button></div>
           </section>
         </aside>
@@ -175,12 +177,22 @@
           Swarm agents avoid recent traces and nearby crowds. Independent agents only rank information gain and distance.
           Both obey the same collision rules.</p>
         <p>Each run stops at 100 ticks or when the selected objective is complete. The curve ends at the last observation.
-          The experiment uses fresh robots, so any agents you disabled in the simulation stay out of this comparison.
+          Both trials use the original map and deployment with the current tuning. Live road edits, reinforcements and failures are excluded.
           Change the seed in Worlds to repeat the experiment on another map.</p>
       </div>
     </section>
   </main>
 
+  <dialog id="presentation" aria-labelledby="tour-heading">
+    <div class="section-head"><div class="kicker" id="tour-page"></div>
+      <button class="ghost close" aria-label="Exit presentation"><i data-icon="close"></i></button></div>
+    <h2 id="tour-heading"></h2>
+    <p id="tour-copy"></p>
+    <canvas id="tour-map" aria-label="Course demonstration map"></canvas>
+    <div id="tour-trace" hidden></div>
+    <input id="tour-step" type="range" min="0" max="17" aria-label="Search expansions" hidden>
+    <div class="tour-bottom"><div id="tour-fact"></div><button id="tour-back">Back</button><button id="tour-next" class="primary">Next</button></div>
+  </dialog>
   <dialog id="config-dialog" aria-labelledby="config-title">
     <form id="form">
       <div class="section-head"><h2 id="config-title">Configure mission</h2>
@@ -254,6 +266,7 @@
   </dialog>
 
   <div id="notice" hidden role="status"></div>
+  <audio id="drive" loop preload="none" src="fx/drive.mp3"></audio>
   <audio id="radio-cue" preload="none" src="fx/radio.mp3"></audio>
   <audio id="lift-cue" preload="none" src="fx/lift.mp3"></audio>
   <audio id="dock-cue" preload="none" src="fx/dock.mp3"></audio>
