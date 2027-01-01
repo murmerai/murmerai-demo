@@ -1,7 +1,11 @@
 {
-  "name": "@mermerai/murmur",
+  "name": "@murmerai/murmur",
   "version": "0.1.0",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/murmerai/murmerai-demo.git"
+  },
   "type": "module",
   "description": "A reproducible lab for decentralized search and rescue on partially observed grids.",
   "engines": {

@@ -1,6 +1,7 @@
 import { initial, type Config, type Response, type Trial } from '../../../packages/protocol/src/index.ts';
 import { connect } from './transport.ts';
-import { MapView, type Layer } from './render/map.ts';
+import { MapView } from './render/map.ts';
+import type { Layer } from './render/terrain.ts';
 import { button, download, element, input, plannerName, select, strategyName } from './ui/format.ts';
 import { icon, mountIcons } from './ui/icons.ts';
 import { updatePanels } from './ui/inspector.ts';

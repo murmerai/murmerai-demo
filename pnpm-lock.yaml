@@ -10,52 +10,52 @@ importers:
 
   apps/studio:
     dependencies:
-      '@mermerai/behaviors':
+      '@murmerai/behaviors':
         specifier: workspace:*
         version: link:../../packages/behaviors
-      '@mermerai/core':
+      '@murmerai/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@mermerai/protocol':
+      '@murmerai/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
-      '@mermerai/scenarios':
+      '@murmerai/scenarios':
         specifier: workspace:*
         version: link:../../packages/scenarios
 
   packages/behaviors:
     dependencies:
-      '@mermerai/core':
+      '@murmerai/core':
         specifier: workspace:*
         version: link:../core
-      '@mermerai/search':
+      '@murmerai/search':
         specifier: workspace:*
         version: link:../search
 
   packages/core:
     dependencies:
-      '@mermerai/search':
+      '@murmerai/search':
         specifier: workspace:*
         version: link:../search
 
   packages/protocol:
     dependencies:
-      '@mermerai/behaviors':
+      '@murmerai/behaviors':
         specifier: workspace:*
         version: link:../behaviors
-      '@mermerai/core':
+      '@murmerai/core':
         specifier: workspace:*
         version: link:../core
-      '@mermerai/search':
+      '@murmerai/search':
         specifier: workspace:*
         version: link:../search
 
   packages/scenarios:
     dependencies:
-      '@mermerai/core':
+      '@murmerai/core':
         specifier: workspace:*
         version: link:../core
-      '@mermerai/search':
+      '@murmerai/search':
         specifier: workspace:*
         version: link:../search
 

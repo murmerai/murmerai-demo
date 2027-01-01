@@ -1,4 +1,4 @@
-![Murmur by mermerai — decentralized search and rescue in a multi-agent simulation](docs/assets/murmur-cover.jpg)
+![Murmur by murmerai — decentralized search and rescue in a multi-agent simulation](docs/assets/murmur-cover.jpg)
 
 # Murmur
 
@@ -70,7 +70,7 @@ These are [observations from ten maps](benchmarks/reference.csv). Teams stop at 
 | `npm run smoke` | Run the optional Chromium suite after building, with Playwright on the module path |
 | `pnpm install --offline --frozen-lockfile` | Optionally link the six local workspaces using the pinned pnpm version |
 
-The [verification workflow](.github/workflows/ci.yml) includes type checking and browser tests. The [first-push guide](docs/publishing.md) covers a new GitHub repository and the release branch policy.
+The [verification workflow](.github/workflows/ci.yml) includes type checking and browser tests. The [release guide](docs/publishing.md) covers the development branch and release checks.
 
 ## Scope
 

@@ -58,12 +58,12 @@ The public entry point of each package is `src/index.ts`. Imports use relative p
 
 | Package | Direct dependencies inside the workspace |
 | --- | --- |
-| `@mermerai/search` | None |
-| `@mermerai/core` | Search |
-| `@mermerai/scenarios` | Core, search |
-| `@mermerai/behaviors` | Core, search |
-| `@mermerai/protocol` | Core, search and behaviors, through type imports |
-| `@mermerai/studio` | Core, scenarios, behaviors and protocol |
+| `@murmerai/search` | None |
+| `@murmerai/core` | Search |
+| `@murmerai/scenarios` | Core, search |
+| `@murmerai/behaviors` | Core, search |
+| `@murmerai/protocol` | Core, search and behaviors, through type imports |
+| `@murmerai/studio` | Core, scenarios, behaviors and protocol |
 
 ## Adding a policy
 
