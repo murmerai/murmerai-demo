@@ -4,7 +4,16 @@ export const UNKNOWN = 0;
 export const OPEN = 1;
 export const WALL = 2;
 
+/** Per-cell styling for imported vector worlds. Navigation always uses terrain. */
+export interface Geography {
+  /** 0 regular cell, 1 street, 2 outside boundary, 3 off-network land. */
+  surface: number[];
+  lines: number;
+  osm: boolean;
+}
+
 export interface Scenario extends Grid {
+  readonly geography?: Geography;
   readonly name: string;
   readonly seed: number;
   readonly terrain: Uint8Array;
@@ -106,6 +115,7 @@ export interface MissionEvent {
 }
 
 export interface Snapshot extends Grid {
+  geography?: Geography;
   name: string;
   seed: number;
   phase: Phase;
@@ -148,6 +158,7 @@ export const defaults: Rules = {
 };
 
 export interface Blueprint {
+  geography?: Geography;
   name: string;
   width: number;
   height: number;

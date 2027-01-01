@@ -228,6 +228,10 @@ export class Simulation {
     const changed = [...new Set(cells)].filter(c => terrain[c] !== value);
     if (!changed.length) throw new RangeError('That cell has not changed');
     const ground = new Set(incident.ground);
+    const geo = this.#world.geography;
+    if (geo && changed.some(c => geo.surface[c] >= 2)) {
+      throw new RangeError('Stay within the imported boundary and street network');
+    }
     if (changed.some(c => this.#occupied.has(c) || incident.base === c || ground.has(c))) {
       throw new RangeError('Keep occupied streets and the clinic open');
     }
@@ -313,7 +317,7 @@ export class Simulation {
     const view = this.#view(unit);
     const problem = goal == null ? null : navigation(view, goal);
     return structuredClone({
-      name, seed, width, height, terrain, phase: this.phase, metrics: this.metrics,
+      name, seed, width, height, terrain, geography: this.#world.geography, phase: this.phase, metrics: this.metrics,
       surveyed: this.#surveyed, signal: this.#signal, located: this.#incident.pending,
       base: this.#incident.base, events: this.#incident.events, links: this.#incident.links, rules: this.#rules,
       robots: this.#units.map(unit => unit.robot),

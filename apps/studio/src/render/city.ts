@@ -65,7 +65,9 @@ function face(ctx: Context, points: Coordinate[], color: string, edge?: string):
 /** Group adjacent walls into connected roofs and draw their exposed facades back to front. */
 export function buildings(ctx: Context, frame: Snapshot, layer: Layer, camera: Camera): void {
   const { width } = frame;
-  const map = layer === 'private' ? frame.focus.known : frame.terrain;
+  const raw = layer === 'private' ? frame.focus.known : frame.terrain;
+  const surface = frame.geography?.surface;
+  const map = surface ? raw.map((cell, i) => surface[i] >= 2 ? 0 : cell) : raw;
   const seen = new Set<number>();
   const pieces: { cell: number; height: number; depth: number }[] = [];
   const woodland = frame.name === 'Pine Reserve';

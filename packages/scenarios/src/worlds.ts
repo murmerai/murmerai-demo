@@ -39,7 +39,7 @@ export function deploy(map: Blueprint, seed: number, count: number, total: numbe
   const targets = map.targets?.length ? map.targets : available.slice(0, total);
   const starts = map.starts?.length ? map.starts : available.filter(i => !targets.includes(i)).slice(0, count);
   if (starts.length !== count || targets.length !== total) throw new RangeError('Too few connected streets. Reduce the counts or change the mask');
-  return { name, seed, width, height, terrain: Uint8Array.from(cells), targets, starts, base };
+  return { name, seed, width, height, geography: map.geography, terrain: Uint8Array.from(cells), targets, starts, base };
 }
 
 export type Landscape = 'forest' | 'warehouse' | 'delta' | 'plaza';
