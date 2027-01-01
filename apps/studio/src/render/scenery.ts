@@ -5,7 +5,7 @@ import { beacon, coverage, streets, type Layer } from './terrain.ts';
 
 type Context = CanvasRenderingContext2D;
 
-function surface(canvas: HTMLCanvasElement, width: number, height: number): Context {
+function clearSurface(canvas: HTMLCanvasElement, width: number, height: number): Context {
   if (canvas.width !== width) canvas.width = width;
   if (canvas.height !== height) canvas.height = height;
   const ctx = canvas.getContext('2d')!;
@@ -86,7 +86,7 @@ export class Scenery {
       this.#y = cam.cy;
       this.#walls = walls;
       this.#surface = surface;
-      const bg = surface(this.#architecture, w, h);
+      const bg = clearSurface(this.#architecture, w, h);
       bg.setTransform(dpi, 0, 0, dpi, pad, pad);
       bg.save();
       ground(bg, cam);
@@ -101,7 +101,7 @@ export class Scenery {
     if (dirty || rebuild) {
       this.#frame = f;
       this.#layer = layer;
-      const bg = surface(this.#composite, w, h);
+      const bg = clearSurface(this.#composite, w, h);
       bg.save();
       bg.setTransform(dpi, 0, 0, dpi, pad - dx, pad - dy);
       ground(bg, cam);
