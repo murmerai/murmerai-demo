@@ -56,7 +56,14 @@ export function geoJSON(value: unknown): Drawing {
         case 'LineString':
           if (isStreet(tags) && coordinates.length > 1) drawing.streets.push(coordinates.map(point));
           break;
-        case 'MultiLineString': case 'MultiPolygon': case 'MultiPoint':
+        case 'MultiPolygon':
+          for (const rings of coordinates) {
+            const group = polygons(drawing, tags);
+            const target = group === drawing.polygons && depth <= 2 ? drawing.regions : group;
+            target.push(rings.map((ring: unknown[]) => ring.map(point)));
+          }
+          break;
+        case 'MultiLineString': case 'MultiPoint':
           for (const part of coordinates) visit({ type: feature.type.slice(5), coordinates: part }, depth + 1, tags);
       }
     }

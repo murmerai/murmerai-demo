@@ -22,12 +22,18 @@ For an offline presentation, run `npm run build`, then open **`dist/Murmur-Studi
 
 The opening view shows Harbor District after 24 computed ticks. **Run simulation** continues without a time limit. Three waiting survivors, six riders and two people already at the clinic account for the eleven sightings. Five more people are hidden.
 
-- Use **Worlds** to choose one of five environments or import a local KML, GeoJSON, OSM XML, image or JSON grid. [Example files](docs/examples) are included.
+- Use **Worlds** to choose one of six environments or import a local KML, GeoJSON, OSM XML, image or JSON grid. [Example files](docs/examples) are included.
 - Use **Block**, **Clear**, **Survivor**, **Agent**, **Clinic** or **Disable** directly on the map. Adjust the planner, sensors, radio and exploration weights in **Live controls**.
 - Switch between 2D and 3D. Shift-drag to orbit, drag in Inspect to pan and use the zoom buttons to examine a route.
 - Choose **Radio links** to see nearby peers. Compare actual transmissions with the field log. **Why this move?** shows the selected goal and how the robot evaluated its alternatives.
 - Scrub **Replay** to revisit a decision. **Present** uses a separate simulation to explain the system without changing the current mission.
 - **Experiments** compares the original deployment under two strategies with synchronized playback. The fixed comparison budget is separate from the live mission clock.
+
+## Real-time field drill
+
+Choose **Worlds → Street Rescue**. Press **C** to follow A-05, then run at 1×. **Live controls → Motion** offers smooth movement or exact steps. Handling sets the time spent at pickup and handoff. Use **Dispatch** to assign a confirmed pickup to an empty unit.
+
+When importing GeoJSON, check the street count. For a boundary alone, use **Add a street layer** or choose a neighborhood and explicitly request **Get OSM streets**. This sends the bounding box to Overpass. Local layer imports work offline. **Streets only** confines travel to the road network. Large areas lose detail on a 160-cell grid.
 
 ## Follow one decision
 
