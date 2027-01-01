@@ -162,6 +162,18 @@ async function check(browser, width, url) {
   await control('apply').click();
   await waitFor('world-name', 'field');
   await waitFor('tick', '000');
+  await control('configure').click();
+  await control('landscape').selectOption('drill');
+  await waitFor('map-note', '5 ticks per transfer');
+  await control('apply').click();
+  await waitFor('world-name', 'Street Rescue');
+  await waitFor('active', '5 / 5');
+  await control('follow').click();
+  await waitFor('tracked', 'A-05');
+  for (let i = 0; i < 3; i++) await control('step').click();
+  await waitFor('purpose', 'Boarding');
+  await waitFor('action', '5 ticks left');
+  assert.equal(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth), true);
   await control('guide').click();
   await page.keyboard.press('Escape');
   assert.equal(await control('guide-dialog').isVisible(), false);
@@ -240,6 +252,36 @@ async function checkMotion(browser, url) {
   await waitFor('tick', '021');
   await control('fit').click();
   assert.equal(await control('follow').getAttribute('aria-pressed'), 'false');
+
+  await control('configure').click();
+  await control('landscape').selectOption('drill');
+  await control('apply').click();
+  await waitFor('world-name', 'Street Rescue');
+  await control('follow').click();
+  await waitFor('tracked', 'A-05');
+  await control('links').click();
+  // In follow mode the vehicle stays centered. Probe the translated scenery.
+  await page.evaluate(() => {
+    const ctx = document.getElementById('world').getContext('2d');
+    const blit = ctx.drawImage.bind(ctx);
+    window.street = [];
+    ctx.drawImage = (canvas, x, y, ...args) => {
+      window.street.push({time: performance.now(), x, y});
+      return blit(canvas, x, y, ...args);
+    };
+  });
+  await control('play').click();
+  await waitFor('tick', /01[6-9]|02[0-9]/);
+  await control('play').click();
+  await waitFor('status', 'Paused');
+  const street = await page.evaluate(() => window.street);
+  const span = street.at(-1).time - street[0].time;
+  const offsets = new Set(street.map(p => p.x.toFixed(3) + ',' + p.y.toFixed(3))).size;
+  const delays = street.slice(1).map((s, i) => s.time - street[i].time).sort((a, b) => a - b);
+  console.log('Motion drill with 5 agents, radio, 3D and follow', { positions: offsets, paints: street.length,
+    paintsPerSecond: Math.round((street.length - 1) * 1000 / span),
+    p95GapMs: Math.round(delays[Math.floor(delays.length * 0.95)]) });
+  assert.ok(offsets > 8, 'Expected the background to track the responder while driving');
   assert.equal(await control('failure').isVisible(), false);
   assert.deepEqual(errors, []);
   await page.close();
