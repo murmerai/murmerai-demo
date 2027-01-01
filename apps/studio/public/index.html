@@ -63,6 +63,7 @@
                 </select><i data-icon="down"></i>
               </label>
               <div id="projection"><button id="flat" aria-pressed="false">2D</button><button id="spatial" aria-pressed="true">3D</button></div>
+              <button id="follow" aria-pressed="false" aria-label="Follow selected agent" title="Follow selected agent (C)"><i data-icon="follow"></i><span>Follow</span></button>
               <span id="size" class="map-size micro"></span>
               <div class="clock micro"><i data-icon="timer"></i>Tick <b id="tick">000</b></div>
               <button id="expand" class="ghost" aria-label="Expand map" title="Expand or restore map (F)"><i data-icon="expand"></i></button>
@@ -75,6 +76,7 @@
                 <button id="further" title="Zoom out" aria-label="Zoom out">−</button>
                 <button id="fit" title="Fit world" aria-label="Fit world"><i data-icon="radar"></i></button>
               </div>
+              <div id="tracked" hidden></div>
               <div id="tip" hidden></div>
               <div id="finish" role="status" hidden></div>
             </div>
@@ -92,6 +94,7 @@
             </div>
             <div id="brushes" role="group" aria-label="Edit world">
               <button data-tool="inspect" aria-pressed="true"><i data-icon="cursor"></i>Inspect</button>
+              <button data-tool="dispatch" title="Direct the selected responder to a confirmed pickup"><i data-icon="route"></i>Dispatch</button>
               <button data-tool="wall"><i data-icon="block"></i>Block</button>
               <button data-tool="clear"><i data-icon="erase"></i>Clear</button>
               <button data-tool="person"><i data-icon="target"></i>Survivor</button>
@@ -137,6 +140,7 @@
               <thead><tr><th>Planner</th><th>Cost</th><th>Expanded</th></tr></thead>
               <tbody id="routes"></tbody>
             </table>
+            <button id="release" hidden>Release pickup assignment</button>
             <button id="review" hidden>Review previous tick</button>
             <div class="pair"><button id="why">Why this move?</button><button id="trace" disabled><i data-icon="route"></i>Trace search</button></div>
           </section>
@@ -200,7 +204,8 @@
       <p>Start a new run. Use Live controls to edit the current mission.</p>
       <div class="fields">
         <label>World<select id="landscape">
-          <option value="district">Harbor District</option><option value="forest">Pine Reserve</option>
+          <option value="district">Harbor District</option><option value="drill">Street Rescue</option>
+          <option value="forest">Pine Reserve</option>
           <option value="warehouse">Freight Terminal</option><option value="delta">River Crossing</option>
           <option value="plaza">Training Ground</option><option value="custom">Import a world…</option></select></label>
         <label>Objective<select id="objective"><option value="rescue">Collect &amp; evacuate</option><option value="survey">Locate only</option></select></label>
@@ -230,9 +235,10 @@
     <div id="explain"></div></dialog>
   <dialog id="live" aria-label="Live settings">
     <div class="section-head"><h2>Live controls</h2><button class="ghost close" aria-label="Close live controls"><i data-icon="close"></i></button></div>
-    <p>Changes take effect immediately. The mission clock keeps running. A zero budget removes the time limit.</p>
+    <p>Changes take effect immediately. The mission clock keeps running. A zero budget removes the time limit. Handling adds a stop at both pickup and handoff. Five ticks take one second at 1×.</p>
     <div id="knobs"></div>
     <div class="fields">
+      <label>Motion<select id="motion"><option value="auto">System preference</option><option value="smooth">Smooth</option><option value="steps">Step by step</option></select></label>
       <label>Planner<select id="live-planner"><option value="astar">A*</option><option value="bfs">BFS</option></select></label>
       <label>Tick budget<input type="number" min="0" max="1000000" id="limit"></label>
     </div>
@@ -256,10 +262,13 @@
     <p>Mint responders search. A sighting marks a person in amber. A responder must enter that cell, carry one person and reach the blue clinic or an adjacent street to evacuate. Worlds also offers a locate-only survey.</p>
     <h3>Change the map</h3>
     <p>Choose a tool, then click a cell. Drag Block or Clear to paint streets. Use Inspect to pan and select. Shift-drag in 3D to orbit, or use the camera buttons. For precision, edit in 2D.</p>
+    <h3>Track and dispatch</h3>
+    <p>Select an agent and press C to follow it. Zoom in to see the vehicle, lights and passenger marking. Drag to leave tracking, or use Fit world. The map interpolates confirmed moves. Pausing shows exact grid positions.</p>
+    <p>Use Dispatch to send the selected empty responder to an amber pickup. Assign the same location again to cancel, or release it in the inspector. The agent receives a route through known streets and a corridor supplied by dispatch. Set Handling in Live controls to see a timed transfer at both ends.</p>
     <h3>See a decision</h3>
     <p>Agent memory shows known cells including the evacuation lane. Unknown locations are excluded from planning. Explore goals favor unseen territory. A* estimates remaining Manhattan distance, while BFS searches level by level.</p>
     <h3>Follow the radio</h3>
-    <p>Swarm units avoid recent traces and crowds. In rescue mode nearby units relay reported pickups and corrections. Radio links show peers in range. The field log records report changes. Dispatch sends operator calls and carrier losses to all active units.</p>
+    <p>Swarm units avoid recent traces and crowds. In rescue mode nearby units relay reported pickups and corrections. Radio links show peers in range. Moving white pulses show report changes. Dense networks show only the selected unit’s links above 150 connections. The field log records report changes. Dispatch sends operator calls and carrier losses to all active units.</p>
     <h3>Replay or extend</h3>
     <p>Scrub Replay to revisit decisions. An edit in the past replaces the later timeline. A budget pause can be continued. Adding another survivor after evacuation reopens the mission. Save map exports terrain and the clinic for a fresh deployment.</p>
     <div class="keys"><kbd>Space</kbd>Play / pause <kbd>N</kbd>Step <kbd>R</kbd>Reset <kbd>F</kbd>Map</div>

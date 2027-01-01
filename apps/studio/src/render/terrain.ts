@@ -26,50 +26,70 @@ function roof(ctx: Context, u: number, boundaries: boolean[], seed: number): voi
   }
 }
 
-function terrain(ctx: Context, frame: Snapshot, layer: Layer, u: number): void {
-  const { width, height, focus, signal, surveyed } = frame;
-  const local = layer === 'private';
-  const map = local ? focus.known : frame.terrain;
-  const scanned = (i: number) => local ? map[i] === 1 : surveyed[i] === 1;
-  const visible = new Set(focus.visible);
-  ctx.fillStyle = '#0b1923';
-  ctx.fillRect(0, 0, width * u, height * u);
-
+/** The grid and roofs change only after editing, moving the camera or
+ * revealing new walls. One grid path replaces per-cell canvas state. */
+export function streets(ctx: Context, frame: Snapshot, layer: Layer, u: number, spatial: boolean): void {
+  const { width, height } = frame;
+  const map = layer === 'private' ? frame.focus.known : frame.terrain;
+  ctx.strokeStyle = '#8fb9ce19';
+  ctx.lineWidth = 0.65;
+  ctx.beginPath();
+  for (let x = 1; x < width; x++) {
+    ctx.moveTo(x * u, 0);
+    ctx.lineTo(x * u, height * u);
+  }
+  for (let y = 1; y < height; y++) {
+    ctx.moveTo(0, y * u);
+    ctx.lineTo(width * u, y * u);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#8fc4d266';
+  for (let x = 8; x < width; x += 8) for (let y = 8; y < height; y += 8) {
+    ctx.fillRect(x * u - 2.5, y * u - 0.5, 5, 1);
+    ctx.fillRect(x * u - 0.5, y * u - 2.5, 1, 5);
+  }
+  if (spatial) return;
   for (let i = 0; i < map.length; i++) {
-    const x = i % width;
-    const y = Math.floor(i / width);
+    if (map[i] !== WALL) continue;
+    const x = i % width, y = Math.floor(i / width);
     ctx.save();
     ctx.translate(x * u, y * u);
-    if (map[i] === WALL) {
-      roof(ctx, u, [
-        map[i - width] !== WALL, x === width - 1 || map[i + 1] !== WALL,
-        map[i + width] !== WALL, x === 0 || map[i - 1] !== WALL,
-      ], i * 17 % 103);
-    } else {
-      if (layer === 'scent' && signal[i] > 0.01) {
-        ctx.fillStyle = 'rgba(52,233,197,' + Math.min(0.9, Math.sqrt(signal[i]) * 0.87) + ')';
-        ctx.fillRect(0, 0, u, u);
-      } else if (scanned(i) && layer !== 'scent') {
-        ctx.fillStyle = visible.has(i) ? '#1c645e' : '#103c3e';
-        ctx.fillRect(0, 0, u + 0.45, u + 0.45);
-        ctx.fillStyle = '#33887b9c';
-        if (!scanned(i - width) && map[i - width] !== WALL) ctx.fillRect(0, 0, u, 1);
-        if (!scanned(i + width) && map[i + width] !== WALL) ctx.fillRect(0, u - 1, u, 1);
-        if (!scanned(i - 1) && map[i - 1] !== WALL) ctx.fillRect(0, 0, 1, u);
-        if (!scanned(i + 1) && map[i + 1] !== WALL) ctx.fillRect(u - 1, 0, 1, u);
-      }
-      ctx.fillStyle = '#8fb9ce16';
-      ctx.fillRect(0, 0, u, 0.65);
-      ctx.fillRect(0, 0, 0.65, u);
-      if (x % 8 === 0 && y % 8 === 0 && x > 0 && y > 0) {
-        ctx.fillStyle = '#8fc4d266';
-        ctx.fillRect(-2.5, -0.5, 5, 1);
-        ctx.fillRect(-0.5, -2.5, 1, 5);
-      }
-    }
+    roof(ctx, u, [
+      map[i - width] !== WALL, x === width - 1 || map[i + 1] !== WALL,
+      map[i + width] !== WALL, x === 0 || map[i - 1] !== WALL,
+    ], i * 17 % 103);
     ctx.restore();
   }
-  if (local) {
+}
+
+/** Merge adjacent scanned cells into horizontal strips. */
+export function coverage(ctx: Context, frame: Snapshot, layer: Layer, u: number): void {
+  const { width, height, focus, signal, surveyed } = frame;
+  ctx.fillStyle = '#0b1923';
+  ctx.fillRect(0, 0, width * u, height * u);
+  if (layer === 'scent') {
+    ctx.fillStyle = '#34e9c5';
+    for (let i = 0; i < signal.length; i++) {
+      if (signal[i] <= 0.01) continue;
+      ctx.globalAlpha = Math.min(0.9, Math.sqrt(signal[i]) * 0.87);
+      ctx.fillRect(i % width * u, Math.floor(i / width) * u, u, u);
+    }
+    ctx.globalAlpha = 1;
+    return;
+  }
+  const scanned = layer === 'private' ? focus.known : surveyed;
+  ctx.fillStyle = '#10383b';
+  for (let i = 0; i < scanned.length;) {
+    if (scanned[i] !== 1) { i++; continue; }
+    const first = i++;
+    while (i % width && scanned[i] === 1) i++;
+    ctx.fillRect(first % width * u, Math.floor(first / width) * u, (i - first) * u + 0.4, u + 0.4);
+  }
+  ctx.fillStyle = '#1c645e';
+  for (const i of focus.visible) {
+    if (scanned[i] === 1) ctx.fillRect(i % width * u, Math.floor(i / width) * u, u, u);
+  }
+  if (layer === 'private') {
     ctx.fillStyle = '#83e3ec';
     for (const i of focus.frontiers) {
       ctx.fillRect((i % width + 0.35) * u, (Math.floor(i / width) + 0.35) * u, u * 0.3, u * 0.3);
@@ -98,25 +118,4 @@ export function beacon(ctx: Context, r: number): void {
   ctx.fillStyle = '#ffd080';
   ctx.fillRect(-r * 0.56, -r * 0.14, r * 1.12, r * 0.28);
   ctx.fillRect(-r * 0.14, -r * 0.56, r * 0.28, r * 1.12);
-}
-
-export function baseMap(ctx: Context, frame: Snapshot, layer: Layer, u: number): void {
-  terrain(ctx, frame, layer, u);
-  const { width } = frame;
-  if (layer === 'scent') return;
-  for (const robot of frame.robots) {
-    if (!robot.active || (layer === 'private' && robot.id !== frame.focus.id)) continue;
-    const { trail } = robot;
-    ctx.lineCap = 'round';
-    for (let k = 1; k < trail.length; k++) {
-      const a = trail[k - 1];
-      const b = trail[k];
-      ctx.beginPath();
-      ctx.moveTo((a % width + 0.5) * u, (Math.floor(a / width) + 0.5) * u);
-      ctx.lineTo((b % width + 0.5) * u, (Math.floor(b / width) + 0.5) * u);
-      ctx.strokeStyle = 'rgba(93,241,191,' + (0.08 + 0.7 * k / trail.length) + ')';
-      ctx.lineWidth = Math.max(1, u * 0.12);
-      ctx.stroke();
-    }
-  }
 }

@@ -54,6 +54,8 @@ export class Incident {
   }
 
   detach(robot: Robot, units: Responder[]): void {
+    robot.assignment = null;
+    robot.service = null;
     if (robot.cargo !== null) {
       const casualty = this.#cases[robot.cargo];
       casualty.cell = robot.at;
@@ -66,7 +68,7 @@ export class Incident {
     this.record('loss', 'Agent offline', robot.at, robot.id);
   }
 
-  process(grid: Grid, units: Responder[], range: number): void {
+  process(grid: Grid, units: Responder[], range: number, handling: number): void {
     const m = this.#metrics;
     const active = units.filter(u => u.robot.active);
     for (const { robot, visible } of active) {
@@ -77,6 +79,11 @@ export class Incident {
         this.record('sight', 'Survivor located', c.cell, robot.id);
       }
       if (this.base === null) continue;
+      const atClinic = distance(grid.width, robot.at, this.base) <= 1;
+      if (robot.service?.kind === 'handoff' && !atClinic) robot.service = null;
+      if (robot.service && m.tick < robot.service.end) continue;
+      const handedOver = robot.service?.kind === 'handoff';
+      robot.service = null;
       if (robot.cargo === null) {
         const id = this.#cases.findIndex(c => c.state === 'waiting' && c.cell === robot.at);
         if (id !== -1) {
@@ -84,9 +91,18 @@ export class Incident {
           robot.cargo = id;
           m.carried++;
           this.record('load', 'Survivor aboard', robot.at, robot.id);
+          if (handling) {
+            robot.service = { kind: 'boarding', start: m.tick, end: m.tick + handling };
+            continue;
+          }
         }
       }
-      if (robot.cargo !== null && distance(grid.width, robot.at, this.base) <= 1) {
+      if (robot.cargo !== null && atClinic) {
+        if (handling && !handedOver) {
+          robot.service = { kind: 'handoff', start: m.tick, end: m.tick + handling };
+          this.record('dispatch', 'Clinic handoff started', robot.at, robot.id);
+          continue;
+        }
         this.#cases[robot.cargo].state = 'safe';
         robot.cargo = null;
         m.carried--;
@@ -95,7 +111,10 @@ export class Incident {
       }
     }
     const waiting = new Set(this.pending);
-    for (const { reports, visible } of active) {
+    for (const { reports, visible, robot } of active) {
+      if (robot.assignment !== null && (robot.cargo !== null || !waiting.has(robot.assignment))) {
+        robot.assignment = null;
+      }
       for (const cell of visible) {
         if (waiting.has(cell) || reports.has(cell)) reports.set(cell, { tick: m.tick, present: waiting.has(cell) });
       }

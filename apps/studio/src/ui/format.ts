@@ -43,7 +43,8 @@ export function download(config: Config, groups: Pick<Trial, 'strategy' | 'sampl
 
 export function historyPlot(samples: Sample[]): string {
   const end = samples[samples.length - 1];
-  const pts = samples.map(p => {
+  const stride = Math.ceil(samples.length / 300);
+  const pts = samples.filter((p, i) => i % stride === 0 || p === end).map(p => {
     const start = samples[0].tick;
     const x = end.tick > start ? (p.tick - start) * 299 / (end.tick - start) : 0;
     return x.toFixed(1) + ',' + (60 - p.coverage * 0.58).toFixed(1);

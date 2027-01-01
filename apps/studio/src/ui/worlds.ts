@@ -1,5 +1,5 @@
 import type { Blueprint, Snapshot } from '../../../../packages/core/src/index.ts';
-import { connectedCells, deploy, district, landscape, type Landscape } from '../../../../packages/scenarios/src/index.ts';
+import { connectedCells, deploy, district, landscape, streetDrill, type Landscape } from '../../../../packages/scenarios/src/index.ts';
 import type { Config } from '../../../../packages/protocol/src/index.ts';
 import { openWorld } from '../world/import.ts';
 import { button, element, input, select } from './format.ts';
@@ -48,7 +48,7 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
     const seed = input('seed').valueAsNumber;
     input('total').readOnly = input('count').readOnly = false;
     try {
-      const raw = kind === 'custom' ? reader?.({
+      const raw = kind === 'drill' ? streetDrill() : kind === 'custom' ? reader?.({
         threshold: input('threshold').valueAsNumber, size: Number(select('resolution').value),
         invert: input('invert').checked, roads: input('roads').checked,
       }) : kind === 'district' ? undefined : landscape(kind as Landscape, seed);
@@ -69,6 +69,9 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
       const total = input('total').valueAsNumber;
       if (raw) {
         preview(raw);
+        if (kind === 'drill' && select('objective').value === 'rescue') {
+          element('map-note').textContent += ' · 5 ticks per transfer';
+        }
         deploy(raw, seed, count, total);
       } else {
         const { width, height, name, terrain } = district(seed, count);
@@ -78,7 +81,8 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
       return {
         seed, count, total, map: raw, radius: input('radius').valueAsNumber,
         planner: select('planner').value as Config['planner'], strategy: select('strategy').value as Config['strategy'],
-        rules: { objective: select('objective').value === 'survey' ? 'survey' : 'rescue', limit: 0, radio: 12 },
+        rules: { objective: select('objective').value === 'survey' ? 'survey' : 'rescue', limit: 0, radio: 12,
+          handling: kind === 'drill' ? 5 : 0 },
       };
     } catch (error) { reject(error); return undefined; }
   }

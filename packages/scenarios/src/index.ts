@@ -43,4 +43,5 @@ export function district(seed: number, count = 16): Scenario {
   return { ...city, name: 'Harbor District', seed, terrain, starts, targets };
 }
 
+export { streetDrill } from './drill.ts';
 export { connectedCells, deploy, landscape, type Landscape } from './worlds.ts';

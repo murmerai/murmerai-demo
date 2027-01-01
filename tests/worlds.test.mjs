@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connectedCells, deploy, landscape } from '../packages/scenarios/src/index.ts';
+import { connectedCells, deploy, landscape, streetDrill } from '../packages/scenarios/src/index.ts';
 import { createMission } from '../apps/studio/src/mission.ts';
 import { rescue } from '../packages/protocol/src/index.ts';
 import { Camera } from '../apps/studio/src/render/city.ts';
@@ -22,6 +22,23 @@ test('all built-in landscapes have reproducible deployments and reachable cases'
     dimensions.add(map.width);
   }
   assert.equal(dimensions.size, 4);
+});
+
+test('Street Rescue starts with a nearby pickup and completes timed transfers under both planners', () => {
+  for (const planner of ['astar', 'bfs']) {
+    const map = streetDrill();
+    const sim = createMission({ ...rescue, planner, map, total: 8, count: 5, rules: { ...rescue.rules, handling: 5 } });
+    const start = sim.snapshot(4);
+    assert.equal(start.focus.decision.purpose, 'collect');
+    assert.equal(start.focus.decision.route.cost, 3);
+    assert.equal(start.metrics.messages, 4);
+    assert.equal(start.focus.contacts.length, 2);
+    for (let i = 0; i < 3; i++) sim.step();
+    assert.deepEqual(sim.snapshot(4).robots[4].service, { kind: 'boarding', start: 3, end: 8 });
+    while (sim.phase === 'searching' && sim.metrics.tick < 300) sim.step();
+    assert.equal(sim.metrics.safe, 8);
+    assert.equal(sim.metrics.tick, 146);
+  }
 });
 
 test('saved terrain round-trips. Invalid markers, tiles and dimensions fail before deployment', () => {

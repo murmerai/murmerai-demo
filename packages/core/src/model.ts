@@ -50,7 +50,7 @@ export interface Decision {
   readonly goal: number | null;
   readonly utility: number | null;
   readonly route: Route;
-  readonly purpose?: 'explore' | 'collect' | 'return' | 'yield' | 'wait';
+  readonly purpose?: 'explore' | 'collect' | 'return' | 'assigned' | 'boarding' | 'handoff' | 'yield' | 'wait';
   readonly candidates?: readonly Candidate[];
 }
 
@@ -84,10 +84,14 @@ export interface Robot {
   trail: number[];
   moves: number;
   cargo: number | null;
+  assignment: number | null;
+  service: { kind: 'boarding' | 'handoff'; start: number; end: number } | null;
 }
 
 export type Edit =
   | { kind: 'wall' | 'clear' | 'person' | 'agent' | 'base'; cell: number }
+  | { kind: 'paint'; tool: 'wall' | 'clear'; cells: number[] }
+  | { kind: 'dispatch'; id: number; cell: number | null }
   | { kind: 'disable'; id: number }
   | { kind: 'half' }
   | { kind: 'tune'; rules: Partial<Rules> };
@@ -134,11 +138,13 @@ export interface Rules {
   readonly limit: number;
   readonly objective: Objective;
   readonly radio: number;
+  /** Ticks spent at each end of a physical passenger transfer. */
+  readonly handling: number;
   readonly weights: Weights;
 }
 
 export const defaults: Rules = {
-  planner: 'astar', radius: 3, decay: 0.12, limit: 500, objective: 'survey', radio: 0, weights,
+  planner: 'astar', radius: 3, decay: 0.12, limit: 500, objective: 'survey', radio: 0, handling: 0, weights,
 };
 
 export interface Blueprint {

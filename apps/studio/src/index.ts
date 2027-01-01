@@ -1,4 +1,4 @@
-import { initial, rescue, type Config, type Response, type Trial } from '../../../packages/protocol/src/index.ts';
+import { initial, rescue, tickPeriod, type Config, type Response, type Trial } from '../../../packages/protocol/src/index.ts';
 import type { Edit } from '../../../packages/core/src/index.ts';
 import { connect } from './transport.ts';
 import { MapView } from './render/map.ts';
@@ -25,6 +25,7 @@ export function start(workerUrl: string): void {
   let stopPlayback: (() => void) | undefined;
   let toast = 0;
   let scrubbing = false;
+  let panelTime = -Infinity;
   const layer = () => select('layer').value as Layer;
   const speed = () => Number(select('speed').value);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -47,10 +48,21 @@ export function start(workerUrl: string): void {
     if (preview && config.rules?.objective === 'rescue') focus(Math.min(11, config.count - 1));
   }
 
-  function draw(duration = 0) {
+  const motion = select('motion');
+  const smoothing = () => motion.value === 'smooth' || (motion.value === 'auto' && !reduced.matches);
+  const period = () => frame?.playing && smoothing() ? tickPeriod(speed()) : 0;
+  motion.onchange = () => draw();
+  reduced.onchange = () => draw();
+
+  function draw(force = true, settling = false) {
     if (!frame || reporting) return;
-    view.render(frame.snapshot, layer(), duration);
-    updatePanels(frame.snapshot, config, frame.playing, frame.history);
+    view.render(frame.snapshot, layer(), settling && smoothing() ? tickPeriod(speed()) : period());
+    const now = performance.now();
+    if (force || !frame.playing || now - panelTime >= 120) {
+      updatePanels(frame.snapshot, config, frame.playing, frame.history);
+      panelTime = now;
+    }
+    element('tick').textContent = String(frame.snapshot.metrics.tick).padStart(3, '0');
     if (!scrubbing) {
       clock.max = String(frame.end);
       clock.valueAsNumber = frame.snapshot.metrics.tick;
@@ -72,10 +84,12 @@ export function start(workerUrl: string): void {
         button('play').disabled = true;
         break;
       case 'frame': {
-        const moving = data.playing && frame?.snapshot.metrics.tick !== data.snapshot.metrics.tick;
+        const force = frame?.playing !== data.playing || frame?.snapshot.focus.id !== data.snapshot.focus.id;
+        const settling = frame?.playing && !data.playing && data.snapshot.phase !== 'searching' &&
+          data.snapshot.metrics.tick === frame.snapshot.metrics.tick + 1;
         effects(frame?.snapshot, data.snapshot, data.playing && !reporting);
         frame = data;
-        draw(moving && !reduced.matches ? 170 / speed() : 0);
+        draw(force, settling);
         break;
       }
       case 'comparison':
@@ -102,7 +116,7 @@ export function start(workerUrl: string): void {
   select('speed').onchange = () => { if (frame?.playing) play(); };
   select('robot').onchange = () => focus(Number(select('robot').value));
   function displayLayer() {
-    if (frame) view.render(snapshot(), layer());
+    if (frame) view.render(snapshot(), layer(), period());
     element('surface-key').textContent = { private: 'Known', team: 'Explored', scent: 'Signal', radio: 'Explored' }[layer()];
   }
   select('layer').onchange = displayLayer;
@@ -181,7 +195,7 @@ export function start(workerUrl: string): void {
     if (event.code === 'Escape' && panel.classList.contains('expanded')) button('expand').click();
     if (event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement) return;
     if (event.code === 'Space' && event.target instanceof HTMLButtonElement && event.target !== button('play')) return;
-    const shortcut = new Map([['Space', 'play'], ['KeyN', 'step'], ['KeyR', 'reset'], ['KeyF', 'expand']]);
+    const shortcut = new Map([['Space', 'play'], ['KeyN', 'step'], ['KeyR', 'reset'], ['KeyF', 'expand'], ['KeyC', 'follow']]);
     const id = shortcut.get(event.code);
     if (id) { event.preventDefault(); button(id).click(); }
   });

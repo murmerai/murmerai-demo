@@ -162,10 +162,127 @@ async function check(browser, width, url) {
   await control('apply').click();
   await waitFor('world-name', 'field');
   await waitFor('tick', '000');
+  await control('configure').click();
+  await control('landscape').selectOption('drill');
+  await waitFor('map-note', '5 ticks per transfer');
+  await control('apply').click();
+  await waitFor('world-name', 'Street Rescue');
+  await waitFor('active', '5 / 5');
+  await control('follow').click();
+  await waitFor('tracked', 'A-05');
+  for (let i = 0; i < 3; i++) await control('step').click();
+  await waitFor('purpose', 'Boarding');
+  await waitFor('action', '5 ticks left');
+  assert.equal(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth), true);
   await control('guide').click();
   await page.keyboard.press('Escape');
   assert.equal(await control('guide-dialog').isVisible(), false);
   if (url.startsWith('file:')) assert.deepEqual(network, []);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+/** Count actual selected-vehicle paints on the live canvas. Elapsed time is
+ * diagnostic only. Runner throughput is not a promise about a user's GPU. */
+async function checkMotion(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const control = id => page.locator('#' + id);
+  const waitFor = (id, text) => control(id).filter({ hasText: text }).waitFor({ timeout: 8000 });
+  await page.goto(url);
+  await waitFor('tick', '024');
+  await control('configure').click();
+  await control('landscape').selectOption('custom');
+  const cell = (x, y) => x + 44 * y;
+  const fixture = { name: 'Motion drill', width: 44, height: 28, cells: Array(44 * 28).fill(1),
+    starts: [cell(20, 12)], targets: [cell(23, 12)], base: cell(8, 12) };
+  await control('upload').setInputFiles({ name: 'motion.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(fixture)) });
+  await waitFor('map-note', 'Motion drill');
+  await control('apply').click();
+  await waitFor('world-name', 'Motion drill');
+  await control('flat').click();
+  await control('tune').click();
+  await control('motion').selectOption('smooth');
+  await control('t-handling').press('ArrowRight');
+  await control('t-handling').press('ArrowRight');
+  await waitFor('v-handling', '2');
+  await control('live').getByText('Done').click();
+  await page.locator('[data-tool=dispatch]').click();
+  const box = await control('world').boundingBox();
+  const unit = Math.min(box.width / 46, box.height / 30);
+  const send = () => control('world').click({position: {
+    x: box.width / 2 + 1.5 * unit, y: box.height / 2 - 1.5 * unit,
+  }});
+  await send();
+  await waitFor('purpose', 'Priority pickup');
+  await control('release').click();
+  await waitFor('purpose', 'Approaching pickup');
+  await send();
+  await waitFor('purpose', 'Priority pickup');
+  await page.evaluate(() => {
+    const ctx = document.getElementById('world').getContext('2d');
+    const original = ctx.fillText.bind(ctx);
+    window.motionSamples = [];
+    ctx.fillText = (id, x, y, ...args) => {
+      if (id === 'A-01') window.motionSamples.push({ time: performance.now(), x });
+      return original(id, x, y, ...args);
+    };
+  });
+  await control('play').click();
+  await waitFor('tick', /01[2-8]/);
+  await control('play').click();
+  await waitFor('status', 'Paused');
+  const samples = await page.evaluate(() => window.motionSamples);
+  const ticks = Number(await control('tick').textContent());
+  const positions = new Set(samples.map(s => s.x.toFixed(3))).size;
+  const elapsed = samples.at(-1).time - samples[0].time;
+  const gaps = samples.slice(1).map((s, i) => s.time - samples[i].time).sort((a,b) => a - b);
+  console.log('Motion drill', { ticks, positions, paints: samples.length,
+    paintsPerSecond: Math.round((samples.length - 1) * 1000 / elapsed),
+    p95GapMs: Math.round(gaps[Math.floor(gaps.length * 0.95)]) });
+  assert.ok(positions > ticks + 2, 'Expected intermediate positions between confirmed ticks');
+  await control('follow').click();
+  await waitFor('tracked', 'A-01');
+  await control('spatial').click();
+  await control('links').click();
+  await control('play').click();
+  await waitFor('safe', '1 / 1');
+  await waitFor('tick', '021');
+  await control('fit').click();
+  assert.equal(await control('follow').getAttribute('aria-pressed'), 'false');
+
+  await control('configure').click();
+  await control('landscape').selectOption('drill');
+  await control('apply').click();
+  await waitFor('world-name', 'Street Rescue');
+  await control('follow').click();
+  await waitFor('tracked', 'A-05');
+  await control('links').click();
+  // In follow mode the vehicle stays centered. Probe the translated scenery.
+  await page.evaluate(() => {
+    const ctx = document.getElementById('world').getContext('2d');
+    const blit = ctx.drawImage.bind(ctx);
+    window.street = [];
+    ctx.drawImage = (canvas, x, y, ...args) => {
+      window.street.push({time: performance.now(), x, y});
+      return blit(canvas, x, y, ...args);
+    };
+  });
+  await control('play').click();
+  await waitFor('tick', /01[6-9]|02[0-9]/);
+  await control('play').click();
+  await waitFor('status', 'Paused');
+  const street = await page.evaluate(() => window.street);
+  const span = street.at(-1).time - street[0].time;
+  const offsets = new Set(street.map(p => p.x.toFixed(3) + ',' + p.y.toFixed(3))).size;
+  const delays = street.slice(1).map((s, i) => s.time - street[i].time).sort((a, b) => a - b);
+  console.log('Motion drill with 5 agents, radio, 3D and follow', { positions: offsets, paints: street.length,
+    paintsPerSecond: Math.round((street.length - 1) * 1000 / span),
+    p95GapMs: Math.round(delays[Math.floor(delays.length * 0.95)]) });
+  assert.ok(offsets > 8, 'Expected the background to track the responder while driving');
+  assert.equal(await control('failure').isVisible(), false);
   assert.deepEqual(errors, []);
   await page.close();
 }
@@ -175,7 +292,8 @@ async function main() {
   try {
     const url = process.env.STUDIO_URL ?? pathToFileURL(resolve('dist/Murmur-Studio.html')).href;
     for (const width of [1366, 390]) await check(browser, width, url);
-    console.log('Desktop and phone smoke tests passed');
+    await checkMotion(browser, url);
+    console.log('Desktop, phone and motion smoke tests passed');
   } finally {
     await browser.close();
   }

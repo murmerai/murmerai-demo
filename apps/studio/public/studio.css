@@ -259,6 +259,15 @@ dd {font-size:14px}
 #projection button {font:13px var(--mono);padding:0 11px;height:27px;border:none;border-radius:5px;background:none;color:#94afbf}
 #projection button[aria-pressed=true] {background:#20433d;color:var(--mint)}
 #world {touch-action:none}
+.viewport,#tour-map {
+  background:radial-gradient(circle,#6caaba30 .8px,transparent 1px) 1px 1px/18px 18px,
+    radial-gradient(ellipse,#143440,#071018);
+}
+#follow {margin-left:8px;height:32px;padding:0 10px;gap:6px;font-size:13px}
+#follow[aria-pressed=true] {color:var(--mint);background:#163c36;border-color:#327e69}
+#tracked {position:absolute;left:12px;top:12px;background:#0b1c26ed;color:var(--mint);
+  padding:6px 10px;font:12px var(--mono);border-radius:6px;border:1px solid #286355;pointer-events:none}
+#release {color:var(--gold);margin-top:10px}
 .viewport::before {aspect-ratio:2.02}
 .camera {position:absolute;right:12px;bottom:12px;gap:4px;flex-direction:column}
 .camera button {background:#0c1b26e6;border-color:#30495b;padding:0;height:30px;width:31px;font:18px var(--mono)}
@@ -280,7 +289,7 @@ input[type=range] {height:20px;padding:0;accent-color:var(--mint);cursor:pointer
 #save-world {margin-left:auto}
 .settings {padding:8px 12px}
 .disruption {margin-left:0}
-.survey .rescue-key,.survey [data-tool=base] {display:none}
+.survey .rescue-key,.survey [data-tool=base],.survey [data-tool=dispatch] {display:none}
 .details,.compare {display:grid;grid-template-columns:1.1fr 1fr;align-items:stretch;gap:16px}
 .details section,.lesson {min-width:0;padding:18px 20px}
 .details p,.lesson p {font-size:14px}
@@ -326,7 +335,8 @@ input[type=range] {height:20px;padding:0;accent-color:var(--mint);cursor:pointer
 @media(max-width:730px) {
   .heading {margin:15px 0}
   .compare,aside {grid-template-columns:minmax(0,1fr)}
-  .map-size,#step span,.clock i,#configure i {display:none}
+  #follow {margin-left:4px;padding:0;width:28px;flex-shrink:0}
+  #follow span,.map-size,#step span,.clock i,#configure i {display:none}
   .camera {right:6px;bottom:6px}
   .camera button {width:27px;height:27px}
   .map-tools {height:44px}
@@ -356,6 +366,7 @@ input[type=range] {height:20px;padding:0;accent-color:var(--mint);cursor:pointer
   .shell {width:94%}
 }
 @media(max-width:400px) {
+  .flat select {max-width:110px}
   #play svg,.flat i:first-child,#tune svg {display:none}
   .flat select {padding-left:6px}
   .settings button {padding:0 5px}

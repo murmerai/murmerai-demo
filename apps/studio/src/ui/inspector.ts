@@ -18,7 +18,16 @@ function inspect(frame: Snapshot, config: Config): void {
   picker.value = String(focus.id);
   element('position').textContent = coordinate(robot.at, width);
   element('goal').textContent = decision?.goal == null ? '—' : coordinate(decision.goal, width);
-  element('action').textContent = robot.active ? action(robot.at, decision?.route.path[1], width) : 'Offline';
+  element('action').textContent = robot.service ? (robot.service.end - frame.metrics.tick) + ' ticks left'
+    : robot.active ? action(robot.at, decision?.route.path[1], width) : 'Offline';
+  const release = button('release');
+  release.hidden = robot.assignment === null;
+  element('tracked').textContent = robotName(robot.id) + '  ·  ' +
+    (robot.service ? (robot.service.kind === 'boarding' ? 'Boarding' : 'Handoff') + ' · ' +
+      (robot.service.end - frame.metrics.tick) + ' ticks' : !robot.active ? 'Offline' :
+      robot.assignment !== null ? 'Priority pickup' : robot.cargo !== null ? 'To clinic' :
+      decision?.purpose === 'collect' ? 'To pickup' : decision?.purpose === 'explore' ? 'Searching' :
+      decision?.purpose === 'yield' ? 'Giving way' : 'Stopped');
   element('utility').textContent = decision?.utility?.toFixed(2) ?? '—';
   element('routes').innerHTML = (['astar', 'bfs'] as const).map(key => {
     const route = comparison?.[key];
@@ -39,8 +48,7 @@ export function updatePanels(frame: Snapshot, config: Config, playing: boolean, 
   button('disable').disabled = done;
   button('export').disabled = false;
   const label = frame.phase === 'timeout' ? 'Continue' : done ? 'Run again' : playing ? 'Pause' : 'Run simulation';
-  button('play').innerHTML = icon(playing ? 'pause' : 'play') + label;
-  element('tick').textContent = String(m.tick).padStart(3, '0');
+  if (button('play').textContent !== label) button('play').innerHTML = icon(playing ? 'pause' : 'play') + label;
   element('coverage').textContent = percent(100 * m.covered / m.accessible);
   element('history').innerHTML = historyPlot(series);
   element('found').innerHTML = `${m.found}<small> / ${m.total}</small>`;
