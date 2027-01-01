@@ -17,6 +17,9 @@ export interface Config {
 export const initial: Config = { seed: 111, count: 16, radius: 3, planner: 'astar', strategy: 'swarm' };
 export const rescue: Config = { ...initial, rules: { objective: 'rescue', radio: 12, limit: 0 } };
 
+export const historyLimit = 1200;
+export const tickPeriod = (speed: number) => 200 / speed;
+
 export interface Sample extends Metrics { coverage: number }
 export interface Track {
   positions: number[];
@@ -45,7 +48,7 @@ export type Command =
   | { type: 'compare'; config: Config };
 
 export type Response =
-  | { type: 'frame'; snapshot: Snapshot; playing: boolean; history: Sample[]; end: number }
+  | { type: 'frame'; snapshot: Snapshot; playing: boolean; history: Sample[]; delta?: true; end: number }
   | { type: 'comparison'; config: Config; trials: Trial[]; start: Snapshot }
   | { type: 'notice'; message: string }
   | { type: 'error'; message: string };

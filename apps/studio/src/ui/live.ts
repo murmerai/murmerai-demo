@@ -3,6 +3,7 @@ import { button, element, input, select } from './format.ts';
 
 export function liveControls(get: () => Snapshot, edit: (change: Edit) => void): void {
   const knobs = [
+    ['handling', 'Handling (ticks)', 0, 20, 1],
     ['radius', 'Sensor range', 1, 16, 1],
     ['radio', 'Radio range', 0, 48, 1],
     ['decay', 'Trace decay', 0, 1, 0.01],
@@ -14,10 +15,11 @@ export function liveControls(get: () => Snapshot, edit: (change: Edit) => void):
   const dialog = element<HTMLDialogElement>('live');
   const set = (rules: Partial<Rules>) => edit({ kind: 'tune', rules });
   function sync(rules: Rules): void {
+    input('t-handling').disabled = rules.objective !== 'rescue';
     select('live-planner').value = rules.planner;
     input('limit').valueAsNumber = rules.limit;
     for (const [key] of knobs) {
-      const value = key === 'radius' || key === 'radio' || key === 'decay' ? rules[key] : rules.weights[key];
+      const value = key === 'radius' || key === 'radio' || key === 'handling' || key === 'decay' ? rules[key] : rules.weights[key];
       input('t-' + key).valueAsNumber = value;
       element('v-' + key).textContent = String(value);
     }
@@ -29,7 +31,7 @@ export function liveControls(get: () => Snapshot, edit: (change: Edit) => void):
     const field = input('t-' + key);
     field.oninput = () => {
       element('v-' + key).textContent = field.value;
-      if (key === 'radio' || key === 'radius' || key === 'decay') set({ [key]: field.valueAsNumber });
+      if (key === 'radio' || key === 'radius' || key === 'handling' || key === 'decay') set({ [key]: field.valueAsNumber });
       else set({ weights: {
         gain: input('t-gain').valueAsNumber, travel: input('t-travel').valueAsNumber,
         crowd: input('t-crowd').valueAsNumber, trail: input('t-trail').valueAsNumber,
@@ -77,7 +79,8 @@ export function soundEffects() {
     else document.querySelectorAll('audio').forEach(a => a.pause());
   };
   return (before: Snapshot | undefined, after: Snapshot, playing: boolean) => {
-    if (rolling !== playing) { rolling = playing; motor(); }
+    const moving = playing && after.robots.some(r => r.active && r.at !== r.last);
+    if (rolling !== moving) { rolling = moving; motor(); }
     if (!before) return;
     const a = before.metrics, b = after.metrics;
     if (b.tick < a.tick || b.tick > a.tick + 1) return;

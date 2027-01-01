@@ -7,6 +7,7 @@ export function explain(frame: Snapshot): void {
   const w = rules.weights;
   const current = robots[id];
   const state = !current.active ? 'Offline' : decision ? ({
+    boarding: 'Boarding', handoff: 'Clinic handoff', assigned: 'Priority pickup',
     collect: 'Approaching pickup', return: 'Carrying to clinic', explore: 'Exploring', yield: 'Clearing a lane', wait: 'Waiting',
   } as const)[decision.purpose ?? 'wait'] : 'Mission stopped';
   element('purpose').textContent = state;
@@ -14,6 +15,8 @@ export function explain(frame: Snapshot): void {
   const rows = decision?.candidates ?? [];
   const copy = !current.active ? 'This agent is offline. Select a live responder to inspect its decisions.'
     : !decision ? 'Scrub Replay back one tick to inspect the final approach.'
+    : current.service ? 'The responder is stopped for a passenger transfer. It can leave at tick ' + current.service.end + '.'
+    : decision.purpose === 'assigned' ? 'Dispatch supplied a route to this confirmed pickup. The local planner avoids nearby traffic. Release the order to restore autonomous search.'
     : decision.purpose === 'return' ? 'A passenger is on board. The nearest reachable clinic entrance takes priority over exploration.'
     : decision.purpose === 'collect' ? 'A reported survivor is reachable on this private map. The agent checks nearby reports first.'
     : decision.purpose === 'yield' ? 'The agent is clearing a blocked lane to let nearby traffic through.'
@@ -57,6 +60,8 @@ export function explain(frame: Snapshot): void {
   };
 }
 
+const feedKeys = new WeakMap<HTMLElement, string>();
+
 export function network(frame: Snapshot, cooperative: boolean): void {
   const { links, rules, metrics, events, width } = frame;
   const count = links.filter(pair => pair.includes(frame.focus.id)).length;
@@ -66,7 +71,11 @@ export function network(frame: Snapshot, cooperative: boolean): void {
     : rules.radio + ' cells · ' + count + ' peers in range of ' + robotName(frame.focus.id) +
       ' · ' + metrics.messages + ' updates exchanged';
   const feed = element('feed');
-  feed.replaceChildren(...events.slice(0, 20).map(event => {
+  const entries = events.slice(0, 20);
+  const key = JSON.stringify([width, entries]);
+  if (feedKeys.get(feed) === key) return;
+  feedKeys.set(feed, key);
+  feed.replaceChildren(...entries.map(event => {
     const item = document.createElement('li');
     const badge = document.createElement('span');
     badge.textContent = 'T' + String(event.tick).padStart(3, '0');

@@ -5,6 +5,7 @@ import {
 } from './model.ts';
 import { createMemory, learnTerrain, navigation, observe, sense, type Memory } from './perception.ts';
 import { randomFrom, shuffle } from './random.ts';
+import { intervention } from './dispatch.ts';
 import { Incident, type Responder } from './incident.ts';
 import { clinic, markLane, reachable, validate, validateRules } from './world.ts';
 
@@ -25,6 +26,7 @@ export class Simulation {
   readonly #signal: Float32Array;
   readonly #incident: Incident;
   readonly #occupied = new Set<number>();
+  readonly #reserved = new Set<number>();
 
   constructor(world: Scenario, policy: Policy, rules: Rules = defaults) {
     this.#world = structuredClone(world);
@@ -52,7 +54,8 @@ export class Simulation {
     this.#signal[at] = 1;
     this.#metrics.active++;
     this.#units.push({
-      robot: { id: this.#units.length, at, last: at, active: true, moves: 0, trail: [at], cargo: null },
+      robot: { id: this.#units.length, at, last: at, active: true, moves: 0, trail: [at], cargo: null,
+        service: null, assignment: null },
       memory, visible: [], decision: null, reports: new Map(),
     });
   }
@@ -76,7 +79,9 @@ export class Simulation {
       width: this.#world.width, height: this.#world.height, id: robot.id, at: robot.at,
       known: memory.known, frontiers: memory.frontiers, occupied, visible, planner, weights,
       carrying: robot.cargo !== null, base,
-      contacts: base === null ? [] : [...reports].filter(([, report]) => report.present).map(([cell]) => cell),
+      contacts: base === null ? [] : [...reports]
+        .filter(([cell, report]) => report.present && (!this.#reserved.has(cell) || cell === robot.assignment))
+        .map(([cell]) => cell),
       scent: cell => memory.signal[cell] * (1 - decay) ** (tick - memory.observedAt[cell]),
     };
   }
@@ -98,12 +103,19 @@ export class Simulation {
       }
     }
     const radio = this.#policy.id === 'swarm' ? this.#rules.radio : 0;
-    this.#incident.process(world, this.#units, radio);
+    this.#incident.process(world, this.#units, radio, this.#rules.handling);
+    this.#reserved.clear();
+    for (const { robot } of this.#units) {
+      if (robot.assignment !== null) this.#reserved.add(robot.assignment);
+    }
     const running = this.phase === 'searching';
     for (const unit of this.#units) {
-      unit.decision = running && unit.robot.active ? this.#policy.decide(this.#view(unit)) : null;
+      if (!running || !unit.robot.active) { unit.decision = null; continue; }
+      const view = this.#view(unit);
+      unit.decision = intervention(unit.robot, world, unit.memory, view) ?? this.#policy.decide(view);
+      if (unit.robot.service) continue;
       const base = this.#incident.base;
-      if (running && base !== null && unit.robot.cargo !== null && unit.decision?.purpose !== 'return' &&
+      if (base !== null && unit.robot.cargo !== null && unit.decision?.purpose !== 'return' &&
           (unit.robot.trail.slice(-6).filter(c => c === unit.robot.at).length >= 3 || m.tick % 16 === 0)) {
         // Request a replacement egress lane when the original is obstructed.
         markLane(world, unit.memory, unit.robot.at, base, this.#occupied);
@@ -116,12 +128,18 @@ export class Simulation {
   /** Idle responders move aside when they obstruct a carrier. */
   #relieveCongestion(): void {
     for (const unit of this.#units) {
-      if (!unit.robot.active) continue;
+      if (!unit.robot.active || unit.robot.service || unit.robot.assignment !== null) continue;
       const { robot } = unit;
       const looping = robot.trail.slice(-8).filter(cell => cell === robot.at).length >= 3;
       if (unit.decision?.route.path.length && (!looping || robot.cargo !== null)) continue;
       const view = this.#view(unit);
       if (!view.occupied.size) continue;
+      // Two idle neighbors are not a traffic jam. Stay parked until there
+      // is nearby work, a blocked frontier or an approaching passenger.
+      if (unit.decision?.purpose === 'wait' && !view.contacts.length && !view.frontiers.size &&
+          !this.#units.some(other => view.occupied.has(other.robot.at) && other.robot.active &&
+            (other.robot.cargo !== null || other.robot.assignment !== null ||
+              other.decision?.purpose === 'collect' || other.decision?.purpose === 'explore'))) continue;
       const free = neighbors(view, view.at).filter(cell => view.known[cell] === OPEN && !view.occupied.has(cell));
       if (free.length === 0) continue;
       const alternatives = free.filter(c => c !== robot.last && c !== unit.decision?.route.path[1]);
@@ -182,30 +200,58 @@ export class Simulation {
     this.#observeAndPlan();
   }
 
-  #road(cell: number, value: number): void {
+  #dispatch(id: number, cell: number | null): void {
+    const unit = this.#units[id];
+    const incident = this.#incident;
+    if (incident.base === null) throw new RangeError('Dispatch requires rescue mode');
+    if (!unit?.robot.active || unit.robot.cargo !== null) throw new RangeError('Select an available responder');
+    if (cell === null || unit.robot.assignment === cell) {
+      if (unit.robot.assignment === null) throw new RangeError('This responder has no assignment');
+      incident.record('dispatch', 'Pickup released', unit.robot.assignment, id);
+      unit.robot.assignment = null;
+      return;
+    }
+    if (!incident.pending.includes(cell)) throw new RangeError('Select an amber survivor awaiting pickup');
+    for (const { robot } of this.#units) {
+      if (robot.assignment === cell) robot.assignment = null;
+    }
+    unit.robot.assignment = cell;
+    unit.reports.set(cell, { tick: this.#metrics.tick, present: true });
+    markLane(this.#world, unit.memory, unit.robot.at, cell);
+    incident.record('dispatch', 'Priority pickup assigned', cell, id);
+  }
+
+  #roads(cells: number[], value: number): void {
     const { terrain } = this.#world;
     const incident = this.#incident;
-    if (terrain[cell] === value) throw new RangeError('That cell has not changed');
-    if (this.#occupied.has(cell) || incident.base === cell || incident.ground.includes(cell)) {
+    if (!cells.length || cells.some(c => !inside(this.#world, c))) throw new RangeError('Paint inside the map');
+    const changed = [...new Set(cells)].filter(c => terrain[c] !== value);
+    if (!changed.length) throw new RangeError('That cell has not changed');
+    const ground = new Set(incident.ground);
+    if (changed.some(c => this.#occupied.has(c) || incident.base === c || ground.has(c))) {
       throw new RangeError('Keep occupied streets and the clinic open');
     }
     const starts = [...this.#occupied];
-    const previous = terrain[cell];
-    terrain[cell] = value;
+    const previous = terrain[changed[0]];
+    for (const c of changed) terrain[c] = value;
     const area = reachable(this.#world, incident.base === null ? starts : [incident.base]);
-    if (!starts.length || [...starts, ...incident.ground].some(c => !area.has(c))) {
-      terrain[cell] = previous;
+    if (!starts.length || [...starts, ...ground].some(c => !area.has(c))) {
+      for (const c of changed) terrain[c] = previous;
       throw new RangeError('Leave a route to every team and survivor');
     }
-    this.#surveyed[cell] = 0;
-    this.#signal[cell] = 0;
+    for (const c of changed) {
+      this.#surveyed[c] = 0;
+      this.#signal[c] = 0;
+    }
     this.#metrics.accessible = area.size;
     this.#metrics.covered = 0;
     for (const i of area) this.#metrics.covered += this.#surveyed[i];
-    for (const { memory } of this.#units) {
-      if (memory.known[cell]) learnTerrain(this.#world, memory, [cell]);
+    for (const { memory, robot } of this.#units) {
+      learnTerrain(this.#world, memory, changed.filter(c => memory.known[c]));
+      if (robot.active && incident.base !== null) markLane(this.#world, memory, robot.at, incident.base);
     }
-    incident.record('edit', value === WALL ? 'Road blocked' : 'Road reopened', cell);
+    const suffix = changed.length > 1 ? ' · ' + changed.length + ' cells' : '';
+    incident.record('edit', (value === WALL ? 'Road blocked' : 'Road reopened') + suffix, changed[0]);
   }
 
   /** Operator commands take effect at a tick boundary. Invalid edits are rejected before commit. */
@@ -219,6 +265,10 @@ export class Simulation {
       validateRules(rules);
       this.#rules = rules;
       incident.record('edit', 'Live settings updated', -1);
+    } else if (edit.kind === 'dispatch') {
+      this.#dispatch(edit.id, edit.cell);
+    } else if (edit.kind === 'paint') {
+      this.#roads(edit.cells, edit.tool === 'wall' ? WALL : OPEN);
     } else if (edit.kind === 'disable') {
       const unit = this.#units[edit.id];
       if (!unit?.robot.active) throw new RangeError('Choose an active responder');
@@ -227,7 +277,7 @@ export class Simulation {
       const { cell, kind } = edit;
       if (!inside(world, cell)) throw new RangeError('Select a location within the map');
       if (kind === 'wall' || kind === 'clear') {
-        this.#road(cell, kind === 'wall' ? WALL : OPEN);
+        this.#roads([cell], kind === 'wall' ? WALL : OPEN);
       } else {
         if (world.terrain[cell] !== OPEN) throw new RangeError('Choose an open cell');
         const sources = incident.base !== null ? [incident.base] : [...this.#occupied];
@@ -245,7 +295,7 @@ export class Simulation {
           incident.record('edit', 'Clinic relocated', cell);
         }
       }
-      if (incident.base !== null && ['base', 'wall', 'clear'].includes(kind)) {
+      if (incident.base !== null && kind === 'base') {
         for (const { robot, memory } of this.#units) {
           if (robot.active) markLane(world, memory, robot.at, incident.base);
         }

@@ -4,7 +4,8 @@ import { learnTerrain, type Memory } from './perception.ts';
 
 export function validateRules(rules: Rules): void {
   const { radius, limit, decay, radio, weights, planner, objective } = rules;
-  if (!Number.isInteger(radius) || radius < 1 || radius > 16 ||
+  if (!Number.isInteger(rules.handling) || rules.handling < 0 || rules.handling > 20 ||
+      !Number.isInteger(radius) || radius < 1 || radius > 16 ||
       !Number.isSafeInteger(limit) || limit < 0 || !(decay >= 0 && decay <= 1) ||
       !Number.isInteger(radio) || radio < 0 || radio > 48 ||
       !['survey', 'rescue'].includes(objective) || !['astar', 'bfs'].includes(planner) ||

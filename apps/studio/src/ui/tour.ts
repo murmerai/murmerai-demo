@@ -59,7 +59,7 @@ export function presentation(pause: () => void): void {
       {
         heading: 'A sighting starts a rescue',
         line: 'An agent must enter the survivor’s cell, then carry one passenger back to the blue clinic or a neighboring street. If the carrier fails, dispatch sends a new pickup request at the last position.',
-        fact: 'Amber arrows carry passengers. Mint arrows search for the next person.',
+        fact: 'Amber responders carry passengers. Mint responders search for the next person.',
       },
       {
         heading: 'Did cooperation help?',

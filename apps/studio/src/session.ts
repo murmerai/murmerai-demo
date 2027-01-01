@@ -1,4 +1,4 @@
-import { initial, sample, type Command, type Response } from '../../../packages/protocol/src/index.ts';
+import { historyLimit, initial, sample, tickPeriod, type Command, type Response } from '../../../packages/protocol/src/index.ts';
 import type { Edit } from '../../../packages/core/src/index.ts';
 import { compare, createMission } from './mission.ts';
 
@@ -16,10 +16,14 @@ export function createSession(send: (event: Response) => void): (command: Comman
     timer = undefined;
   }
 
-  function publish(): void {
+  function publish(stream = false): void {
     if (mission.phase !== 'searching') stop();
     const snapshot = mission.snapshot(focus);
-    send({ type: 'frame', snapshot, playing: timer !== undefined, history, end });
+    const playing = timer !== undefined;
+    // Replays, loads and pauses are self-contained. During playback the
+    // receiver already owns the older samples, including the CSV window.
+    if (stream && playing) send({ type: 'frame', snapshot, playing, history: history.slice(-1), delta: true, end });
+    else send({ type: 'frame', snapshot, playing, history, end });
   }
 
   function recordedEdits(): void {
@@ -31,7 +35,7 @@ export function createSession(send: (event: Response) => void): (command: Comman
     if (mission.phase !== 'searching') return;
     mission.step();
     history.push(sample(mission.metrics));
-    if (history.length > 1200) history.shift();
+    if (history.length > historyLimit) history.shift();
     end = Math.max(end, mission.metrics.tick);
     recordedEdits();
   }
@@ -75,8 +79,8 @@ export function createSession(send: (event: Response) => void): (command: Comman
       case 'play':
         stop();
         timer = setInterval(() => {
-          safely(() => { advance(); publish(); });
-        }, 200 / command.speed);
+          safely(() => { advance(); publish(true); });
+        }, tickPeriod(command.speed));
         break;
       case 'pause': stop(); break;
       case 'focus': focus = command.id; break;
@@ -91,7 +95,7 @@ export function createSession(send: (event: Response) => void): (command: Comman
         command satisfies never;
         throw new Error('Unrecognized command');
     }
-    publish();
+    publish(timer !== undefined);
   }
 
   function safely(task: () => void): void {
