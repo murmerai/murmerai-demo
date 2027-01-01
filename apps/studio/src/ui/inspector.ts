@@ -3,6 +3,7 @@ import type { Config, Sample } from '../../../../packages/protocol/src/index.ts'
 import {
   action, button, coordinate, element, formatNumber, historyPlot, percent, plannerName, robotName, select,
 } from './format.ts';
+import { explain, network } from './decisions.ts';
 import { icon } from './icons.ts';
 
 function inspect(frame: Snapshot, config: Config): void {
@@ -36,17 +37,27 @@ export function updatePanels(frame: Snapshot, config: Config, playing: boolean, 
   button('step').disabled = done;
   button('disable').disabled = done;
   button('export').disabled = false;
-  const label = done ? 'Run again' : playing ? 'Pause' : 'Run simulation';
+  const label = frame.phase === 'timeout' ? 'Continue' : done ? 'Run again' : playing ? 'Pause' : 'Run simulation';
   button('play').innerHTML = icon(playing ? 'pause' : 'play') + label;
   element('tick').textContent = String(m.tick).padStart(3, '0');
   element('coverage').textContent = percent(100 * m.covered / m.accessible);
   element('history').innerHTML = historyPlot(series);
   element('found').innerHTML = `${m.found}<small> / ${m.total}</small>`;
-  element('active').innerHTML = `${m.active}<small> / ${config.count}</small>`;
   element('moves').textContent = formatNumber(m.moves);
   element('repeat').textContent = percent(m.moves ? m.revisits * 100 / m.moves : 0);
   element('finish').hidden = !done;
-  const notice = { located: 'All survivors located', offline: 'All agents offline', timeout: 'Tick limit reached', searching: '' };
+  const notice = { evacuated: 'Everyone evacuated · Add a survivor to reopen', located: 'All survivors located', offline: 'All agents offline', timeout: 'Budget reached · Continue to remove the limit', searching: '' };
   element('finish').textContent = notice[frame.phase];
-  inspect(frame, config);
+  element('world-name').textContent = frame.name;
+  element('mode').textContent = frame.base === null ? 'Search only' : 'Search & rescue';
+  element('size').textContent = frame.width + ' × ' + frame.height;
+  element('active').textContent = m.active + ' / ' + frame.robots.length;
+  element('safe').textContent = m.safe + ' / ' + m.total;
+  element('carried').textContent = String(m.carried);
+  document.body.classList.toggle('survey', frame.base === null);
+  element('configuration').textContent = [config.strategy === 'swarm' ? 'Swarm' : 'Independent',
+    plannerName(frame.rules.planner), 'Seed ' + frame.seed, frame.rules.limit ? frame.rules.limit + ' ticks' : 'No limit'].join(' · ');
+  inspect(frame, { ...config, planner: frame.rules.planner });
+  explain(frame);
+  network(frame, config.strategy === 'swarm');
 }

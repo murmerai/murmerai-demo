@@ -54,6 +54,7 @@ export function build() {
     (_, file) => 'url("' + data(file, 'font/ttf') + '")');
   const licenses = ['dm-sans', 'dm-mono'].map(f => read(assets + '/fonts/' + f + '-OFL.txt'));
   const html = read(assets + '/index.html')
+    .replace(/src="(fx\/[^"]+\.mp3)"/g, (_, path) => 'src="' + data(path, 'audio/mpeg') + '"')
     .replaceAll('mark.svg', data('mark.svg', 'image/svg+xml'))
     .replace('<link rel="stylesheet" href="studio.css">', () => '<style>' + css + '</style>')
     .replace('<script type="module" src="start.js"></script>',

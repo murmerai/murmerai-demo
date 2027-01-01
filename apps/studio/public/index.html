@@ -18,6 +18,7 @@
         <button id="experiments" aria-pressed="false"><i data-icon="chart"></i>Experiments</button>
       </nav>
       <div class="tools">
+        <button id="audio" class="ghost" aria-label="Enable sound" aria-pressed="false" title="Field sound effects"><i data-icon="sound"></i><span>Sound off</span></button>
         <button id="guide" class="ghost" aria-label="Field guide"><i data-icon="book"></i><span>Field guide</span></button>
         <button id="export" aria-label="Export CSV" title="Download measured values as CSV"><i data-icon="download"></i><span>Export CSV</span></button>
       </div>
@@ -29,10 +30,11 @@
     <section id="lab" aria-label="Simulation">
       <div class="heading">
         <div>
-          <div class="kicker"><i data-icon="radar"></i>Search &amp; rescue</div>
-          <div class="title"><h1>Harbor District</h1><span id="status" class="status">Preparing</span></div>
+          <div class="kicker"><i data-icon="radar"></i><span id="mode">Search &amp; rescue</span></div>
+          <div class="title"><h1 id="world-name">Harbor District</h1><span id="status" class="status">Preparing</span></div>
         </div>
         <div class="controls">
+          <button id="configure" title="Configure or import a new world"><i data-icon="globe"></i>Worlds</button>
           <button id="reset" title="Restart this seed at tick 0 (R)" aria-label="Reset simulation"><i data-icon="reset"></i></button>
           <button id="step" title="Advance one tick (N)" aria-label="Step one tick"><i data-icon="step"></i><span>Step</span></button>
           <label class="select" title="Simulation speed">
@@ -40,7 +42,7 @@
               <option value="0.5">0.5×</option>
               <option value="1" selected>1×</option>
               <option value="2">2×</option>
-              <option value="4">4×</option>
+              <option value="4">4×</option><option value="8">8×</option>
             </select><i data-icon="down"></i>
           </label>
           <button class="primary" id="play" title="Play or pause (Space)" disabled><i data-icon="play"></i>Run simulation</button>
@@ -56,30 +58,52 @@
                 <select id="layer" aria-label="Map layer">
                   <option value="team">Team view</option>
                   <option value="private">Agent memory</option>
-                  <option value="scent">Pheromones</option>
+                  <option value="scent">Pheromones</option><option value="radio">Radio links</option>
                 </select><i data-icon="down"></i>
               </label>
-              <span class="map-size micro">72 × 40</span>
+              <div id="projection"><button id="flat" aria-pressed="false">2D</button><button id="spatial" aria-pressed="true">3D</button></div>
+              <span id="size" class="map-size micro"></span>
               <div class="clock micro"><i data-icon="timer"></i>Tick <b id="tick">000</b></div>
               <button id="expand" class="ghost" aria-label="Expand map" title="Expand or restore map (F)"><i data-icon="expand"></i></button>
             </div>
             <div class="viewport">
               <canvas id="world" aria-label="Live grid. Choose a robot on the map or use the agent selector."></canvas>
+              <div class="camera">
+                <button id="turn" title="Orbit 30°" aria-label="Rotate view"><i data-icon="orbit"></i></button>
+                <button id="closer" title="Zoom in" aria-label="Zoom in">+</button>
+                <button id="further" title="Zoom out" aria-label="Zoom out">−</button>
+                <button id="fit" title="Fit world" aria-label="Fit world"><i data-icon="radar"></i></button>
+              </div>
+              <div id="tip" hidden></div>
               <div id="finish" role="status" hidden></div>
             </div>
             <div class="legend">
               <span><i data-icon="agent"></i>Agent</span><span><i data-icon="target"></i>Survivor</span>
               <span><b class="tile explored"></b><span id="surface-key">Explored</span></span>
-              <span><b class="tile wall"></b>Obstacle</span>
+              <span class="rescue-key"><b class="tile clinic">+</b>Clinic</span>
+              <span class="rescue-key"><i data-icon="agent" style="color:var(--gold)"></i>Carrying</span>
               <span><b class="dash"></b>Route</span>
               <span class="micro" id="coordinate"></span>
             </div>
+            <div class="timeline">
+              <label for="time">Replay</label><input type="range" id="time" min="0" max="24" value="24" aria-label="Replay mission">
+              <output id="time-label" for="time"></output><button id="latest" class="ghost">Latest</button>
+            </div>
+            <div id="brushes" role="group" aria-label="Edit world">
+              <button data-tool="inspect" aria-pressed="true"><i data-icon="cursor"></i>Inspect</button>
+              <button data-tool="wall"><i data-icon="block"></i>Block</button>
+              <button data-tool="clear"><i data-icon="erase"></i>Clear</button>
+              <button data-tool="person"><i data-icon="target"></i>Survivor</button>
+              <button data-tool="agent"><i data-icon="agent"></i>Agent</button>
+              <button data-tool="base"><i data-icon="clinic"></i>Clinic</button>
+              <button data-tool="disable"><i data-icon="bolt"></i>Disable</button>
+            </div>
           </section>
-
           <section class="panel settings" aria-label="Current configuration">
-            <button class="ghost" id="configure" title="Configure a new run"><i data-icon="settings"></i>Configure</button>
+            <button id="tune"><i data-icon="settings"></i>Live controls</button>
             <span id="configuration"></span>
-            <button class="ghost disruption" id="disable" title="Disable half of the remaining agents"><i data-icon="bolt"></i>Disable 50%</button>
+            <button class="ghost" id="save-world" title="Export the current terrain as a new world"><i data-icon="download"></i>Save map</button>
+            <button class="ghost disruption" id="disable" title="Disable half the remaining agents"><i data-icon="bolt"></i>Disable 50%</button>
           </section>
         </div>
         <aside>
@@ -88,8 +112,10 @@
             <div class="coverage"><span>Area coverage</span><strong id="coverage">—</strong></div>
             <div id="history" class="plot"></div>
             <div class="totals">
-              <div><span><i data-icon="target"></i>Survivors found</span><strong id="found">—</strong></div>
+              <div><span><i data-icon="target"></i>Located</span><strong id="found">—</strong></div>
               <div><span><i data-icon="agent"></i>Active agents</span><strong id="active">—</strong></div>
+              <div class="rescue-key"><span><i data-icon="lift"></i>On board</span><strong id="carried"></strong></div>
+              <div class="rescue-key"><span><i data-icon="clinic"></i>Evacuated</span><strong id="safe"></strong></div>
               <div><span><i data-icon="moves"></i>Total moves</span><strong id="moves">—</strong></div>
               <div title="Moves that enter a cell previously visited by any agent"><span><i data-icon="repeat"></i>Revisit rate</span><strong id="repeat">—</strong></div>
             </div>
@@ -99,9 +125,10 @@
               <h2>Agent inspector</h2>
               <label class="select robot"><select id="robot" aria-label="Inspect agent"></select><i data-icon="down"></i></label>
             </div>
+            <p id="purpose"></p>
             <dl>
               <div><dt>Position</dt><dd id="position"></dd></div>
-              <div><dt>Frontier goal</dt><dd id="goal"></dd></div>
+              <div><dt>Destination</dt><dd id="goal"></dd></div>
               <div><dt>Next action</dt><dd id="action"></dd></div>
               <div><dt>Utility score</dt><dd id="utility"></dd></div>
             </dl>
@@ -109,10 +136,18 @@
               <thead><tr><th>Planner</th><th>Cost</th><th>Expanded</th></tr></thead>
               <tbody id="routes"></tbody>
             </table>
-            <button id="trace" disabled><i data-icon="route"></i>Trace search</button>
+            <div class="pair"><button id="why">Why this move?</button><button id="trace" disabled><i data-icon="route"></i>Trace search</button></div>
           </section>
         </aside>
       </div>
+      <div class="details">
+        <section class="panel"><div class="section-head"><h2>Decision breakdown</h2><span class="micro" id="decision-agent"></span></div>
+          <div id="factors"></div><div id="candidates" class="scroll"></div></section>
+        <section class="panel"><div class="section-head"><h2>Field communications</h2><button id="links" class="ghost"><i data-icon="radio"></i>Show links</button></div>
+          <p id="network"></p><ol id="feed"></ol></section>
+      </div>
+      <section class="panel lesson"><div><h2>AIE111 · Follow a search</h2><p>Open the original survey at tick 24 to compare A* with BFS on the same private map. This starts a new run.</p></div>
+        <button id="lesson"><i data-icon="route"></i>Course demo</button></section>
     </section>
 
     <section id="report" hidden aria-label="Experiments">
@@ -120,12 +155,17 @@
         <div><div class="kicker"><i data-icon="chart"></i>Paired experiment</div><h1>Exploration strategies</h1></div>
         <button class="primary" id="rerun"><i data-icon="play"></i>Run comparison</button>
       </div>
+      <section class="panel experiment">
+        <div class="compare"><div><h2>Swarm</h2><canvas id="swarm"></canvas><output id="swarm-stat"></output></div>
+        <div><h2>Independent</h2><canvas id="independent"></canvas><output id="independent-stat"></output></div></div>
+        <div class="timeline"><button id="sync">Play both</button><input type="range" min="0" max="100" value="0" id="compare-time" aria-label="Compare at tick"><output id="paired"></output></div>
+      </section>
       <div class="panel experiment">
         <div class="section-head"><h2>Area coverage over time</h2><div id="series"></div></div>
         <p class="micro" id="conditions"></p>
         <div id="chart" role="status"></div>
         <div class="scroll"><table id="results">
-          <thead><tr><th>Strategy</th><th>Ticks</th><th>Coverage</th><th>Found</th><th>Moves</th><th>Revisits</th><th>Status</th></tr></thead>
+          <thead><tr><th>Strategy</th><th>Ticks</th><th>Coverage</th><th>Found</th><th>Safe</th><th>Moves</th><th>Revisits</th><th>Status</th></tr></thead>
           <tbody id="rows"></tbody>
         </table></div>
       </div>
@@ -134,9 +174,9 @@
         <p>Both teams start on identical maps with identical sensors, start positions and navigation settings.
           Swarm agents avoid recent traces and nearby crowds. Independent agents only rank information gain and distance.
           Both obey the same collision rules.</p>
-        <p>Each run stops at 100 ticks or when every survivor is located. The curve ends at the last observation.
+        <p>Each run stops at 100 ticks or when the selected objective is complete. The curve ends at the last observation.
           The experiment uses fresh robots, so any agents you disabled in the simulation stay out of this comparison.
-          Change the seed in Configure to repeat the experiment on another map.</p>
+          Change the seed in Worlds to repeat the experiment on another map.</p>
       </div>
     </section>
   </main>
@@ -145,18 +185,47 @@
     <form id="form">
       <div class="section-head"><h2 id="config-title">Configure mission</h2>
         <button type="button" class="ghost close" aria-label="Close configuration"><i data-icon="close"></i></button></div>
-      <p>Start from tick 0 on a reproducible search grid. Applying changes replaces the current run.</p>
+      <p>Start a new run. Use Live controls to edit the current mission.</p>
+      <div class="fields">
+        <label>World<select id="landscape">
+          <option value="district">Harbor District</option><option value="forest">Pine Reserve</option>
+          <option value="warehouse">Freight Terminal</option><option value="delta">River Crossing</option>
+          <option value="plaza">Training Ground</option><option value="custom">Import a world…</option></select></label>
+        <label>Objective<select id="objective"><option value="rescue">Collect &amp; evacuate</option><option value="survey">Locate only</option></select></label>
+      </div>
+      <div id="importer" hidden>
+        <input id="upload" type="file" aria-label="World file" accept=".kml,.geojson,.json,.osm,.xml,.png,.jpg,.jpeg,.webp">
+        <p>Open a Google My Maps KML, GeoJSON, OSM XML, saved grid or floor plan. Polygons block movement, lines form streets and pins mark survivors. For images, dark pixels form walls.</p>
+        <div class="fields">
+          <label>Resolution<select id="resolution"><option>48</option><option selected>80</option><option>120</option><option>160</option></select></label>
+          <label>Darkness threshold<input id="threshold" type="range" min="1" max="254" value="135"></label>
+          <label><input id="invert" type="checkbox"> Invert mask</label><label><input id="roads" type="checkbox"> Streets only</label>
+        </div>
+      </div>
+      <canvas id="preview" aria-label="Map preview"></canvas><p id="map-note" role="status"></p>
       <div class="fields">
         <label>Map seed<input id="seed" required type="number" min="0" max="4294967295" step="1"></label>
         <label>Agents<input id="count" required type="number" min="1" max="200" step="1"></label>
+        <label>Survivors<input id="total" type="number" min="1" max="128" required></label>
+        <label>Sensor range<input id="radius" required type="number" min="1" max="16"></label>
         <label>Strategy<select id="strategy"><option value="swarm">Swarm</option><option value="independent">Independent</option></select></label>
         <label>Planner<select id="planner"><option value="astar">A*</option><option value="bfs">BFS</option></select></label>
-        <label>Sensor range (cells)<input id="radius" required type="number" min="1" max="6"></label>
       </div>
-      <div class="dialog-actions"><button class="close" type="button">Cancel</button><button class="primary" type="submit">Apply &amp; reset</button></div>
+      <div class="dialog-actions"><button class="close" type="button">Cancel</button><button id="apply" class="primary" type="submit">Apply &amp; reset</button></div>
     </form>
   </dialog>
-
+  <dialog id="reason"><div class="section-head"><h2>Why this move?</h2><button class="ghost close" aria-label="Close decision"><i data-icon="close"></i></button></div>
+    <div id="explain"></div></dialog>
+  <dialog id="live" aria-label="Live settings">
+    <div class="section-head"><h2>Live controls</h2><button class="ghost close" aria-label="Close live controls"><i data-icon="close"></i></button></div>
+    <p>Changes take effect immediately. The mission clock keeps running. A zero budget removes the time limit.</p>
+    <div id="knobs"></div>
+    <div class="fields">
+      <label>Planner<select id="live-planner"><option value="astar">A*</option><option value="bfs">BFS</option></select></label>
+      <label>Tick budget<input type="number" min="0" max="1000000" id="limit"></label>
+    </div>
+    <div class="dialog-actions"><button id="defaults">Restore settings</button><button class="primary close">Done</button></div>
+  </dialog>
   <dialog id="trace-dialog" aria-labelledby="trace-title">
     <div class="section-head"><h2 id="trace-title">Trace search</h2>
       <button class="ghost close" aria-label="Close trace"><i data-icon="close"></i></button></div>
@@ -171,21 +240,23 @@
   <dialog id="guide-dialog" aria-labelledby="guide-title">
     <div class="section-head"><h2 id="guide-title">Field guide</h2>
       <button class="ghost close" aria-label="Close guide"><i data-icon="close"></i></button></div>
-    <h3>Find all 16 survivors</h3>
-    <p>The example opens paused after 24 computed ticks. Reset returns to tick 0. Each agent can move one cell per tick or wait.
-      Its sensor reaches along open paths and stops at walls. Seeing a survivor counts as a discovery.</p>
-    <h3>Follow one decision</h3>
-    <p>Select a mint arrow, switch to Agent memory and step forward. A frontier is an open cell next to unknown space.
-      An agent scores frontiers and plans a route on its own map. Its next step can lose a collision and be replanned.</p>
-    <h3>Compare search methods</h3>
-    <p>The highlighted planner controls movement. Each row solves the same problem. Use Trace search to inspect the expansion order. Cost counts moves.
-      Expanded counts cells whose neighbors were examined, excluding the goal. A* uses Manhattan distance. BFS explores by depth.</p>
-    <h3>Test cooperation</h3>
-    <p>Pheromones shows fading traces of movement. Swarm agents sense these locally. Disable 50% removes half the active team, rounded up.
-      Experiments compares two fresh teams. Coverage counts distinct open cells sensed by the team. The mission ends after 500 ticks if incomplete.</p>
+    <h3>Reach the clinic</h3>
+    <p>Mint responders search. A sighting marks a person in amber. A responder must enter that cell, carry one person and reach the blue clinic or an adjacent street to evacuate. Worlds also offers a locate-only survey.</p>
+    <h3>Change the map</h3>
+    <p>Choose a tool, then click a cell. Drag Block or Clear to paint streets. Use Inspect to pan and select. Shift-drag in 3D to orbit, or use the camera buttons. For precision, edit in 2D.</p>
+    <h3>See a decision</h3>
+    <p>Agent memory shows known cells including the evacuation lane. Unknown locations are excluded from planning. Explore goals favor unseen territory. A* estimates remaining Manhattan distance, while BFS searches level by level.</p>
+    <h3>Follow the radio</h3>
+    <p>Swarm units avoid recent traces and crowds. In rescue mode nearby units relay reported pickups and corrections. Radio links show peers in range. The field log records report changes. Dispatch sends operator calls and carrier losses to all active units.</p>
+    <h3>Replay or extend</h3>
+    <p>Scrub Replay to revisit decisions. An edit in the past replaces the later timeline. A budget pause can be continued. Adding another survivor after evacuation reopens the mission. Save map exports terrain and the clinic for a fresh deployment.</p>
     <div class="keys"><kbd>Space</kbd>Play / pause <kbd>N</kbd>Step <kbd>R</kbd>Reset <kbd>F</kbd>Map</div>
   </dialog>
 
+  <div id="notice" hidden role="status"></div>
+  <audio id="radio-cue" preload="none" src="fx/radio.mp3"></audio>
+  <audio id="lift-cue" preload="none" src="fx/lift.mp3"></audio>
+  <audio id="dock-cue" preload="none" src="fx/dock.mp3"></audio>
   <script type="module" src="start.js"></script>
 </body>
 </html>

@@ -42,3 +42,5 @@ export function district(seed: number, count = 16): Scenario {
   const starts = cells.filter(cell => !targets.includes(cell)).slice(0, count);
   return { ...city, name: 'Harbor District', seed, terrain, starts, targets };
 }
+
+export { connectedCells, deploy, landscape, type Landscape } from './worlds.ts';

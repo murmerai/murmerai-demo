@@ -1,7 +1,7 @@
 import { WALL, type Snapshot } from '../../../../packages/core/src/index.ts';
 
 type Context = CanvasRenderingContext2D;
-export type Layer = 'team' | 'private' | 'scent';
+export type Layer = 'team' | 'private' | 'scent' | 'radio';
 
 function roof(ctx: Context, u: number, boundaries: boolean[], seed: number): void {
   const [north, east, south, west] = boundaries;
@@ -77,7 +77,7 @@ function terrain(ctx: Context, frame: Snapshot, layer: Layer, u: number): void {
   }
 }
 
-function beacon(ctx: Context, r: number): void {
+export function beacon(ctx: Context, r: number): void {
   const glow = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 2.5);
   glow.addColorStop(0, '#ffb24492');
   glow.addColorStop(1, '#ff962000');
@@ -102,14 +102,7 @@ function beacon(ctx: Context, r: number): void {
 
 export function baseMap(ctx: Context, frame: Snapshot, layer: Layer, u: number): void {
   terrain(ctx, frame, layer, u);
-  const { width, focus } = frame;
-  for (const cell of frame.located) {
-    if (layer === 'private' && !focus.known[cell]) continue;
-    ctx.save();
-    ctx.translate((cell % width + 0.5) * u, (Math.floor(cell / width) + 0.5) * u);
-    beacon(ctx, Math.max(u * 0.64, 3.7));
-    ctx.restore();
-  }
+  const { width } = frame;
   if (layer === 'scent') return;
   for (const robot of frame.robots) {
     if (!robot.active || (layer === 'private' && robot.id !== focus.id)) continue;
