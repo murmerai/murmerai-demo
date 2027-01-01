@@ -8,13 +8,20 @@ async function check(browser, width, url) {
   const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
   const errors = [];
   const network = [];
-  page.on('pageerror', error => errors.push(error.message));
+  page.on('pageerror', error => { errors.push(error.message); console.error(error); });
   page.on('request', request => {
     if (/^https?:/.test(request.url())) network.push(request.url());
   });
   await page.goto(url);
   const control = id => page.locator('#' + id);
-  const waitFor = (id, text) => control(id).filter({ hasText: text }).waitFor({ timeout: 7000 });
+  const waitFor = async (id, text) => {
+    try {
+      await control(id).filter({ hasText: text }).waitFor({ timeout: 7000 });
+    } catch (error) {
+      console.error('Observed', width, id, await control(id).textContent(), await control('failure').textContent());
+      throw error;
+    }
+  };
   await waitFor('tick', '024');
   await waitFor('carried', '6');
   await waitFor('safe', '2 / 16');
@@ -35,6 +42,7 @@ async function check(browser, width, url) {
   await control('play').click();
   await waitFor('status', 'Running');
   await control('play').click();
+  await waitFor('status', 'Paused');
   await waitFor('configuration', 'No limit');
   await control('time').press('Home');
   await waitFor('tick', '000');

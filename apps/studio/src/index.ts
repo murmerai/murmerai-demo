@@ -110,8 +110,14 @@ export function start(workerUrl: string): void {
     displayLayer();
     element('map-panel').scrollIntoView({ block: 'center' });
   };
+  clock.onkeydown = event => {
+    if (event.key !== 'Home' && event.key !== 'End') return;
+    event.preventDefault();
+    scrubbing = false;
+    send({ type: 'seek', tick: event.key === 'Home' ? 0 : Number(clock.max) });
+  };
   clock.oninput = () => {
-    if (!scrubbing) pause();
+    if (!scrubbing && frame?.playing) pause();
     scrubbing = true;
     element('time-label').textContent = clock.value + ' / ' + clock.max;
   };

@@ -1,7 +1,7 @@
 import { distance, inside, neighbors, search } from '../../search/src/index.ts';
 import {
   defaults, OPEN, WALL, type Decision, type Edit, type Metrics, type Perception, type Phase,
-  type Policy, type Robot, type Rules, type Scenario, type Snapshot,
+  type Policy, type Rules, type Scenario, type Snapshot,
 } from './model.ts';
 import { createMemory, learnTerrain, navigation, observe, sense, type Memory } from './perception.ts';
 import { randomFrom, shuffle } from './random.ts';

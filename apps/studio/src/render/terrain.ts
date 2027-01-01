@@ -105,7 +105,7 @@ export function baseMap(ctx: Context, frame: Snapshot, layer: Layer, u: number):
   const { width } = frame;
   if (layer === 'scent') return;
   for (const robot of frame.robots) {
-    if (!robot.active || (layer === 'private' && robot.id !== focus.id)) continue;
+    if (!robot.active || (layer === 'private' && robot.id !== frame.focus.id)) continue;
     const { trail } = robot;
     ctx.lineCap = 'round';
     for (let k = 1; k < trail.length; k++) {
