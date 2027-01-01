@@ -1,11 +1,11 @@
 {
-  "name": "@mermerai/scenarios",
+  "name": "@murmerai/scenarios",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
-    "@mermerai/core": "workspace:*",
-    "@mermerai/search": "workspace:*"
+    "@murmerai/core": "workspace:*",
+    "@murmerai/search": "workspace:*"
   }
 }

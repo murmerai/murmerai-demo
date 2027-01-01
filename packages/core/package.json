@@ -1,10 +1,10 @@
 {
-  "name": "@mermerai/core",
+  "name": "@murmerai/core",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
-    "@mermerai/search": "workspace:*"
+    "@murmerai/search": "workspace:*"
   }
 }
