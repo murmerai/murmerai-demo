@@ -71,6 +71,8 @@ Select **Worlds**, then **Import a world**. Files are parsed locally. A country 
 2. Alternatively, click the preview or enter the WGS84 latitude and longitude. Choose a 500 m to 4 km square. **Zoom locally** uses your file. **Get OSM streets** sends the chosen bounding box and road query to the public Overpass API. This optional request needs internet access and can fail or be rate-limited. [© OpenStreetMap contributors, ODbL](https://www.openstreetmap.org/copyright).
 3. Pick **Streets only** to constrain movement or **Open terrain** to retain roads as a visual overlay. Check intersections at 160 cells. A one-cell width preserves more separation between nearby streets. Wider streets allow passing. **Save map** retains the raster and street classification.
 
+For the Fukushima center shown in the import panel, use the sample [Fukushima streets GeoJSON](examples/fukushima-streets.geojson) as the **Add a street layer** file after importing your boundary. It contains local OpenStreetMap road features and their attribution; road ways can extend beyond the queried square.
+
 The resolution controls the longer map axis. The preview marks walls in slate, disconnected streets in red, survivor pins in amber and a specified clinic in blue.
 
 | Input | Interpretation |
