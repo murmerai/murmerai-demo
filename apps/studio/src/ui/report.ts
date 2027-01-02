@@ -32,7 +32,7 @@ export function drawReport(config: Config, trials: Trial[]): void {
       <td>${p.found} / ${p.total}</td><td>${p.safe}</td><td>${formatNumber(p.moves)}</td>
       <td>${formatNumber(p.revisits)}</td><td>${p.conflicts}</td>
       <td>${t.strategy === 'coordinated' ? p.waits : '—'}</td><td>${t.strategy === 'coordinated' ? p.yields : '—'}</td>
-      <td>${t.phase === 'evacuated' ? 'Evacuated' : t.phase === 'located' ? 'All found' : 'Budget used'}</td></tr>`;
+      <td>${t.phase === 'evacuated' ? 'Evacuated' : t.phase === 'located' ? 'All found' : t.phase === 'blocked' ? 'Blocked' : 'Budget used'}</td></tr>`;
   }).join('');
 }
 

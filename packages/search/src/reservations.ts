@@ -22,6 +22,7 @@ export class Reservations {
       const owner = this.slots[i].get(cell);
       if (owner !== undefined && owner !== id) return owner;
     }
+    return undefined;
   }
 
   /** Unplanned units start parked. Replace that hold atomically with a full schedule. */
@@ -38,7 +39,7 @@ export class Reservations {
 /** A* on (cell, time), including wait. Prefer waiting to an equally fast
  * detour. If the goal is out of reach, keep the closest safe prefix. */
 export function timedRoute(grid: Grid, table: Reservations, id: number, start: number, goal: number,
-  walkable: (cell: number) => boolean): number[] {
+  walkable: (cell: number) => boolean, preferred?: number): number[] {
   const size = grid.width * grid.height;
   const heap = new MinHeap();
   const parent = new Map([[start, -1]]);
@@ -54,7 +55,9 @@ export function timedRoute(grid: Grid, table: Reservations, id: number, start: n
       continue;
     }
     const t = time + 1;
-    for (const cell of [at, ...neighbors(grid, at)]) {
+    const choices = [at, ...neighbors(grid, at)];
+    if (!time && preferred !== undefined && choices.includes(preferred)) choices.unshift(preferred);
+    for (const cell of choices) {
       const next = t * size + cell;
       if (parent.has(next) || !walkable(cell) || table.blocker(id, cell, t) !== undefined) continue;
       parent.set(next, key);
