@@ -62,3 +62,4 @@ export function search(problem: Problem, algorithm: Planner): Route {
     }
   }
 }
+export { Reservations, timedRoute } from './reservations.ts';

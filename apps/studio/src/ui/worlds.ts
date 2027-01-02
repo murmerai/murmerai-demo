@@ -1,5 +1,5 @@
 import type { Blueprint, Snapshot } from '../../../../packages/core/src/index.ts';
-import { connectedCells, deploy, district, landscape, streetDrill, type Landscape } from '../../../../packages/scenarios/src/index.ts';
+import { connectedCells, deploy, district, landscape, passingLane, streetDrill, type Landscape } from '../../../../packages/scenarios/src/index.ts';
 import type { Config } from '../../../../packages/protocol/src/index.ts';
 import { openWorld } from '../world/import.ts';
 import { streetLayers } from './layers.ts';
@@ -57,7 +57,7 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
       element('vector-options').hidden = !vector;
       element('preview').classList.toggle('pick', vector);
       input('threshold').disabled = input('invert').disabled = vector;
-      const raw = kind === 'drill' ? streetDrill() : kind === 'custom' ? reader && layers.read(reader)
+      const raw = kind === 'passing' ? passingLane() : kind === 'drill' ? streetDrill() : kind === 'custom' ? reader && layers.read(reader)
         : kind === 'district' ? undefined : landscape(kind as Landscape, seed);
       if (kind === 'custom' && !raw) {
         element('preview').hidden = true;
@@ -112,6 +112,11 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
   };
   form.oninput = event => {
     const field = event.target;
+    if (field === select('landscape') && select('landscape').value === 'passing') {
+      select('objective').value = 'rescue';
+      select('strategy').value = 'coordinated';
+      input('radius').value = '3';
+    }
     if (field instanceof HTMLElement && ['upload', 'road-file', 'latitude', 'longitude', 'km'].includes(field.id)) return;
     refresh();
   };

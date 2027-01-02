@@ -6,16 +6,19 @@ export function explain(frame: Snapshot): void {
   const { decision, id, contacts } = focus;
   const w = rules.weights;
   const current = robots[id];
+  const plan = frame.traffic.find(p => p.id === id);
   const state = !current.active ? 'Offline' : decision ? ({
     boarding: 'Boarding', handoff: 'Clinic handoff', assigned: 'Priority pickup',
     collect: 'Approaching pickup', return: 'Carrying to clinic', explore: 'Exploring', yield: 'Clearing a lane', wait: 'Waiting',
   } as const)[decision.purpose ?? 'wait'] : 'Mission stopped';
-  element('purpose').textContent = state;
+  element('purpose').textContent = plan && !current.service && current.cargo !== null ? 'Carrying to clinic' : state;
   element('decision-agent').textContent = robotName(id) + ' / ' + state;
   const rows = decision?.candidates ?? [];
   const copy = !current.active ? 'This agent is offline. Select a live responder to inspect its decisions.'
     : !decision ? 'Scrub Replay back one tick to inspect the final approach.'
     : current.service ? 'The responder is stopped for a passenger transfer. It can leave at tick ' + current.service.end + '.'
+    : plan && current.cargo !== null ? 'Delivering the passenger takes priority. The traffic planner schedules the approach.'
+    : plan && decision.purpose === 'wait' ? 'The local route is blocked or idle. The traffic planner checks for a shared way through.'
     : decision.purpose === 'assigned' ? 'Dispatch supplied a route to this confirmed pickup. The local planner avoids nearby traffic. Release the order to restore autonomous search.'
     : decision.purpose === 'return' ? 'A passenger is on board. The nearest reachable clinic entrance takes priority over exploration.'
     : decision.purpose === 'collect' ? 'A reported survivor is reachable on this private map. The agent checks nearby reports first.'
@@ -25,6 +28,22 @@ export function explain(frame: Snapshot): void {
   const summary = document.createElement('p');
   summary.textContent = copy + (frame.base !== null ? ' Open reports in memory: ' + contacts.length + '.' : '');
   element('factors').replaceChildren(summary);
+  if (plan) {
+    const detail = document.createElement('p');
+    const peer = plan.peer === undefined ? 'another responder' : robotName(plan.peer);
+    const reason = {
+      clear: 'No conflicting reservations.',
+      wait: 'Waiting for ' + peer + ' to clear the next slot.',
+      blocked: 'No progress in this five-tick plan. If this persists, open a side street.',
+      yield: 'Moving aside for ' + peer + '.',
+      hold: 'Keeping the lane open for ' + peer + '.',
+      detour: 'Adjusted the schedule to avoid ' + peer + '.',
+    }[plan.mode];
+    detail.textContent = (plan.cycle ? 'Wait cycle detected. ' : '') + (plan.looping ? 'Repeated moves. ' : '') +
+      reason + ' Next five ticks · ' + plan.path.slice(1).map((cell, i) =>
+        cell === plan.path[i] ? 'Wait' : coordinate(cell, width)).join(' → ');
+    element('factors').append(detail);
+  }
   const list = element('candidates');
   list.replaceChildren();
   if (rows.length) {
@@ -46,7 +65,7 @@ export function explain(frame: Snapshot): void {
       for (const v of values) row.insertCell().textContent = v;
     }
     list.append(table);
-  } else if (decision?.route.path.length) {
+  } else if (!plan && decision?.route.path.length) {
     const path = document.createElement('p');
     path.textContent = 'Route · ' + decision.route.path.slice(0, 8).map(c => coordinate(c, width)).join(' · ') +
       (decision.route.path.length > 8 ? ' …' : '');

@@ -5,7 +5,7 @@ import { Camera } from './city.ts';
 import { Motion } from './motion.ts';
 import { Scenery } from './scenery.ts';
 import { lamp, project, trail, vehicle, type ScreenPose } from './vehicles.ts';
-import { label, radio, route } from './overlay.ts';
+import { label, radio, route, reservations } from './overlay.ts';
 
 export class MapView {
   readonly #canvas: HTMLCanvasElement;
@@ -140,14 +140,15 @@ export class MapView {
     const poses = f.robots.map(r => project(cam, this.#motion.at(r, t)));
     this.#poses = poses;
     const focus = poses[id];
-    if (layer !== 'scent') {
+    if (layer !== 'scent' && layer !== 'traffic') {
       for (const r of f.robots) {
         if (layer !== 'private' || r.id === id) trail(ctx, cam, r, poses[r.id], r.id === id);
       }
       lamp(ctx, f, cam, focus);
     }
     if (layer === 'radio') radio(ctx, f, poses, t);
-    route(ctx, f, cam, focus);
+    if (layer === 'traffic') reservations(ctx, f, cam, poses);
+    else route(ctx, f, cam, focus);
     const time = f.metrics.tick - 1 + t;
     for (const r of f.robots) {
       if (r.id !== id && this.#visible(f, r.id)) vehicle(ctx, cam.scale, poses[r.id], r, false, time);

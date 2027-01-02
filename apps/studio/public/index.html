@@ -59,7 +59,7 @@
                 <select id="layer" aria-label="Map layer">
                   <option value="team">Team view</option>
                   <option value="private">Agent memory</option>
-                  <option value="scent">Pheromones</option><option value="radio">Radio links</option>
+                  <option value="scent">Pheromones</option><option value="radio">Radio links</option><option value="traffic">Coordination</option>
                 </select><i data-icon="down"></i>
               </label>
               <div id="projection"><button id="flat" aria-pressed="false">2D</button><button id="spatial" aria-pressed="true">3D</button></div>
@@ -131,7 +131,7 @@
               <h2>Agent inspector</h2>
               <label class="select robot"><select id="robot" aria-label="Inspect agent"></select><i data-icon="down"></i></label>
             </div>
-            <p id="purpose"></p>
+            <p id="purpose"></p><p id="traffic-status" hidden></p>
             <dl>
               <div><dt>Position</dt><dd id="position"></dd></div>
               <div><dt>Destination</dt><dd id="goal"></dd></div>
@@ -160,30 +160,31 @@
 
     <section id="report" hidden aria-label="Experiments">
       <div class="heading">
-        <div><div class="kicker"><i data-icon="chart"></i>Paired experiment</div><h1>Exploration strategies</h1></div>
+        <div><div class="kicker"><i data-icon="chart"></i>Matched experiment</div><h1>Exploration strategies</h1></div>
         <button class="primary" id="rerun"><i data-icon="play"></i>Run comparison</button>
       </div>
       <section class="panel experiment">
         <div class="compare"><div><h2>Swarm</h2><canvas id="swarm"></canvas><output id="swarm-stat"></output></div>
-        <div><h2>Independent</h2><canvas id="independent"></canvas><output id="independent-stat"></output></div></div>
-        <div class="timeline"><button id="sync">Play both</button><input type="range" min="0" max="100" value="0" id="compare-time" aria-label="Compare at tick"><output id="paired"></output></div>
+        <div><h2>Independent</h2><canvas id="independent"></canvas><output id="independent-stat"></output></div>
+        <div id="third" hidden><h2>Coordinated</h2><canvas id="coordinated"></canvas><output id="coordinated-stat"></output></div></div>
+        <div class="timeline"><button id="sync">Play all</button><input type="range" min="0" max="100" value="0" id="compare-time" aria-label="Compare at tick"><output id="paired"></output></div>
       </section>
       <div class="panel experiment">
         <div class="section-head"><h2>Area coverage over time</h2><div id="series"></div></div>
         <p class="micro" id="conditions"></p>
         <div id="chart" role="status"></div>
         <div class="scroll"><table id="results">
-          <thead><tr><th>Strategy</th><th>Ticks</th><th>Coverage</th><th>Found</th><th>Safe</th><th>Moves</th><th>Revisits</th><th>Status</th></tr></thead>
+          <thead><tr><th>Strategy</th><th>Ticks</th><th>Coverage</th><th>Found</th><th>Safe</th><th>Moves</th><th>Revisits</th><th>Rejected</th><th>Traffic waits</th><th>Yield moves</th><th>Status</th></tr></thead>
           <tbody id="rows"></tbody>
         </table></div>
       </div>
       <div class="panel notes">
         <h2>Reading the experiment</h2>
-        <p>Both teams start on identical maps with identical sensors, start positions and navigation settings.
+        <p>All teams start on identical maps with identical sensors, start positions and navigation settings.
           Swarm agents avoid recent traces and nearby crowds. Independent agents only rank information gain and distance.
-          Both obey the same collision rules.</p>
+          Coordinated adds five-tick reservations and passing agreements to Swarm. Rejected counts moves stopped by the final safety check. Traffic waits and yield moves count coordination actions only.</p>
         <p>Each run stops at 100 ticks or when the selected objective is complete. The curve ends at the last observation.
-          Both trials use the original map and deployment with the current tuning. Live road edits, reinforcements and failures are excluded.
+          All trials use the original map and deployment with the current tuning. Live road edits, reinforcements and failures are excluded.
           Change the seed in Worlds to repeat the experiment on another map.</p>
       </div>
     </section>
@@ -206,7 +207,7 @@
       <p>Start a new run. Use Live controls to edit the current mission.</p>
       <div class="fields">
         <label>World<select id="landscape">
-          <option value="district">Harbor District</option><option value="drill">Street Rescue</option>
+          <option value="district">Harbor District</option><option value="drill">Street Rescue</option><option value="passing">Passing Lane</option>
           <option value="forest">Pine Reserve</option>
           <option value="warehouse">Freight Terminal</option><option value="delta">River Crossing</option>
           <option value="plaza">Training Ground</option><option value="custom">Import a world…</option></select></label>
@@ -247,7 +248,7 @@
         <label>Agents<input id="count" required type="number" min="1" max="200" step="1"></label>
         <label>Survivors<input id="total" type="number" min="1" max="128" required></label>
         <label>Sensor range<input id="radius" required type="number" min="1" max="16"></label>
-        <label>Strategy<select id="strategy"><option value="swarm">Swarm</option><option value="independent">Independent</option></select></label>
+        <label>Strategy<select id="strategy"><option value="coordinated">Coordinated</option><option value="swarm">Swarm</option><option value="independent">Independent</option></select></label>
         <label>Planner<select id="planner"><option value="astar">A*</option><option value="bfs">BFS</option></select></label>
       </div>
       <div class="dialog-actions"><button class="close" type="button">Cancel</button><button id="apply" class="primary" type="submit">Apply &amp; reset</button></div>
@@ -289,6 +290,8 @@
     <p>Use Dispatch to send the selected empty responder to an amber pickup. Assign the same location again to cancel, or release it in the inspector. The agent receives a route through known streets and a corridor supplied by dispatch. Set Handling in Live controls to see a timed transfer at both ends.</p>
     <h3>See a decision</h3>
     <p>Agent memory shows known cells including the evacuation lane. Unknown locations are excluded from planning. Explore goals favor unseen territory. A* estimates remaining Manhattan distance, while BFS searches level by level.</p>
+    <h3>Negotiate a narrow lane</h3>
+    <p>Choose Worlds → Passing Lane and step twice. Coordination shows the next five ticks. Mint marks the selected route, gold shows yielding and coral rings flag contested cells. Select a unit and open Why this move? to inspect its schedule. Trace search compares spatial paths before traffic scheduling. Use Experiments to compare all three strategies.</p>
     <h3>Follow the radio</h3>
     <p>Swarm units avoid recent traces and crowds. In rescue mode nearby units relay reported pickups and corrections. Radio links show peers in range. Moving white pulses show report changes. Dense networks show only the selected unit’s links above 150 connections. The field log records report changes. Dispatch sends operator calls and carrier losses to all active units.</p>
     <h3>Replay or extend</h3>

@@ -1,7 +1,7 @@
 import { distance, neighbors, search } from '../../search/src/index.ts';
 import { UNKNOWN, navigation, type Candidate, type Decision, type Perception, type Policy } from '../../core/src/index.ts';
 
-export type Strategy = 'swarm' | 'independent';
+export type Strategy = 'swarm' | 'independent' | 'coordinated';
 
 /** Preserve raw factors so the inspector can explain the exact decision. */
 function score(view: Perception, cell: number, cooperative: boolean): Candidate {
@@ -53,6 +53,7 @@ function choose(view: Perception, cooperative: boolean): Decision {
 }
 
 export const policies: Record<Strategy, Policy> = {
+  coordinated: { id: 'coordinated', decide: view => choose(view, true) },
   swarm: { id: 'swarm', decide: view => choose(view, true) },
   independent: { id: 'independent', decide: view => choose(view, false) },
 };

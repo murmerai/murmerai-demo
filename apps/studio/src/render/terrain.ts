@@ -1,7 +1,7 @@
 import { WALL, type Snapshot } from '../../../../packages/core/src/index.ts';
 
 type Context = CanvasRenderingContext2D;
-export type Layer = 'team' | 'private' | 'scent' | 'radio';
+export type Layer = 'team' | 'private' | 'scent' | 'radio' | 'traffic';
 
 function roof(ctx: Context, u: number, boundaries: boolean[], seed: number): void {
   const [north, east, south, west] = boundaries;
