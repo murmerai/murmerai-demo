@@ -66,8 +66,8 @@ jobs:
         run: NODE_PATH="$RUNNER_TEMP/ui/node_modules" npm run smoke
       - name: Check the static site
         run: |
-          node scripts/dev.mjs &
+          BASE_PATH=/murmerai-demo node scripts/dev.mjs &
           server=$!
           trap 'kill "$server"' EXIT
-          curl --fail --retry 8 --retry-delay 1 --retry-connrefused http://127.0.0.1:4173/ -o /dev/null
-          NODE_PATH="$RUNNER_TEMP/ui/node_modules" STUDIO_URL=http://127.0.0.1:4173/ npm run smoke
+          curl --fail --retry 8 --retry-delay 1 --retry-connrefused http://127.0.0.1:4173/murmerai-demo/ -o /dev/null
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" STUDIO_URL=http://127.0.0.1:4173/murmerai-demo/ npm run smoke
