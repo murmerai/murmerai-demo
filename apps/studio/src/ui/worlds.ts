@@ -3,6 +3,7 @@ import { connectedCells, deploy, district, landscape, passingLane, streetDrill, 
 import type { Config } from '../../../../packages/protocol/src/index.ts';
 import { openWorld } from '../world/import.ts';
 import { streetLayers } from './layers.ts';
+import { stroke } from './gestures.ts';
 import { button, element, input, select } from './format.ts';
 
 export function saveWorld(frame: Snapshot): void {
@@ -22,14 +23,16 @@ function preview(map: Blueprint): void {
   canvas.height = map.height * 4;
   const connected = new Set(connectedCells(map));
   const pins = new Set(map.targets);
+  const starts = new Set(map.starts);
   map.cells.forEach((c, i) => {
-    ctx.fillStyle = i === map.base ? '#89b3ff' : pins.has(i) ? '#ffb84d' :
+    ctx.fillStyle = i === map.base ? '#89b3ff' : pins.has(i) ? '#ffb84d' : starts.has(i) ? '#6ee9ce' :
       (map.geography?.surface[i] ?? 0) >= 2 ? '#14222e' : c === 2 ? '#42596c' :
       !connected.has(i) ? '#733c4b' : map.geography?.surface[i] === 1 ? '#6ee9ce' : '#0a2028';
     ctx.fillRect(i % map.width * 4, Math.floor(i / map.width) * 4, 4, 4);
   });
   element('map-note').textContent = map.name + ' · ' + map.width + ' × ' + map.height + ' · ' +
-    connected.size + ' connected cells' + (pins.size ? ' · ' + pins.size + ' pins' : '');
+    connected.size + ' connected cells' + (starts.size ? ' · ' + starts.size + ' agents' : '') +
+    (pins.size ? ' · ' + pins.size + ' pins' : '');
 }
 
 export function configure(get: () => Config, apply: (config: Config) => void, pause: () => void): void {
@@ -40,7 +43,41 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
   let appliedConfig = get();
   let selectedLandscape = 'district';
   let selection = 0;
+  let placementKey = '';
+  let draftStarts: number[] = [];
+  let draftTargets: number[] = [];
+  let placementMap: Blueprint | undefined;
+  let paintable = new Set<number>();
+  const previewCanvas = element<HTMLCanvasElement>('preview');
+  const placement = select('setup-placement');
+  const pending = new Set<number>();
+  let placing = false;
+  let lastCell = -1;
   const layers = streetLayers(refresh);
+  const placementNote = element('placement-note');
+
+  function key(map: Blueprint): string {
+    return JSON.stringify([
+      map.name, map.width, map.height, map.cells, map.geography?.surface ?? null,
+      map.starts ?? null, map.targets ?? null, map.base ?? null,
+    ]);
+  }
+
+  function editableMap(map: Blueprint): Blueprint {
+    const signature = key(map);
+    if (signature !== placementKey) {
+      placementKey = signature;
+      draftStarts = [...(map.starts ?? [])];
+      draftTargets = [...(map.targets ?? [])];
+    }
+    placementMap = {
+      ...map,
+      starts: draftStarts.length ? [...draftStarts] : undefined,
+      targets: draftTargets.length ? [...draftTargets] : undefined,
+    };
+    paintable = new Set(connectedCells(map));
+    return placementMap;
+  }
 
   function restoreAppliedMap(): void {
     layers.reset();
@@ -52,6 +89,86 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
     element('map-note').textContent = error instanceof Error ? error.message : 'Unable to load this map';
     button('apply').disabled = true;
   }
+
+  function cellAt(event: PointerEvent): number | undefined {
+    if (!placementMap) return;
+    const rect = previewCanvas.getBoundingClientRect();
+    const scale = Math.min(rect.width / previewCanvas.width, rect.height / previewCanvas.height);
+    if (!scale) return;
+    const width = previewCanvas.width * scale, height = previewCanvas.height * scale;
+    const x = Math.floor((event.clientX - rect.left - (rect.width - width) / 2) * placementMap.width / width);
+    const y = Math.floor((event.clientY - rect.top - (rect.height - height) / 2) * placementMap.height / height);
+    if (x < 0 || y < 0 || x >= placementMap.width || y >= placementMap.height) return;
+    return x + y * placementMap.width;
+  }
+
+  function paintAt(event: PointerEvent): void {
+    const cell = cellAt(event);
+    if (cell === undefined || !placementMap) { lastCell = -1; return; }
+    const cells = lastCell < 0 ? [cell] : stroke(lastCell, cell, placementMap.width);
+    cells.forEach(value => pending.add(value));
+    lastCell = cell;
+  }
+
+  function commitPlacement(): void {
+    placing = false;
+    const map = placementMap;
+    const tool = placement.value;
+    if (!map || !pending.size || (tool !== 'agent' && tool !== 'person')) {
+      pending.clear();
+      return;
+    }
+    const current = tool === 'agent' ? draftStarts : draftTargets;
+    const occupied = new Set([...draftStarts, ...draftTargets, ...(map.base === undefined ? [] : [map.base])]);
+    const maximum = tool === 'agent' ? 200 : 128;
+    let added = 0;
+    let full = false;
+    for (const cell of pending) {
+      if (!paintable.has(cell) || occupied.has(cell)) continue;
+      if (current.length >= maximum) { full = true; break; }
+      current.push(cell);
+      occupied.add(cell);
+      added++;
+    }
+    pending.clear();
+    if (!added) {
+      placementNote.textContent = 'Drag over distinct, connected open streets to place markers.';
+      return;
+    }
+    placementNote.textContent = `Added ${added} ${tool === 'agent' ? 'agent' : 'survivor'}${added === 1 ? '' : 's'}.` +
+      (full ? ` Maximum ${maximum} reached.` : '');
+    refresh();
+  }
+
+  function syncPlacement(): void {
+    const active = placement.value !== 'none';
+    previewCanvas.dataset.placementTool = placement.value;
+    previewCanvas.classList.toggle('paint', active);
+    previewCanvas.style.touchAction = active ? 'none' : '';
+    placementNote.textContent = active ?
+      `Drag across connected open streets. Each cell places one ${placement.value === 'agent' ? 'agent' : 'survivor'}.` :
+      'Choose Agents or Survivors, then drag across connected open streets. Each cell places one.';
+  }
+
+  placement.onchange = syncPlacement;
+  syncPlacement();
+  previewCanvas.onpointerdown = event => {
+    if (!event.isPrimary || placement.value === 'none') return;
+    event.preventDefault();
+    placing = true;
+    lastCell = -1;
+    previewCanvas.setPointerCapture(event.pointerId);
+    paintAt(event);
+  };
+  previewCanvas.onpointermove = event => {
+    if (placing && event.isPrimary) paintAt(event);
+  };
+  previewCanvas.onpointerup = event => {
+    if (!placing || !event.isPrimary) return;
+    paintAt(event);
+    commitPlacement();
+  };
+  previewCanvas.onpointercancel = commitPlacement;
 
   function refresh(): Config | undefined {
     const kind = select('landscape').value;
@@ -65,37 +182,40 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
       element('vector-options').hidden = !vector;
       element('preview').classList.toggle('pick', vector);
       input('threshold').disabled = input('invert').disabled = vector;
-      const raw = kind === 'passing' ? passingLane() : kind === 'drill' ? streetDrill() : kind === 'custom' ? reader && layers.read(reader)
+      const source = kind === 'passing' ? passingLane() : kind === 'drill' ? streetDrill() : kind === 'custom' ? reader && layers.read(reader)
         : kind === 'district' ? undefined : landscape(kind as Landscape, seed);
-      if (kind === 'custom' && !raw) {
+      if (kind === 'custom' && !source) {
         element('preview').hidden = true;
         throw new Error('Choose a map file to preview it locally');
       }
       element('preview').hidden = false;
-      if (raw?.targets?.length) {
+      const generated = source ? undefined : district(seed, input('count').valueAsNumber);
+      const base = source ?? {
+        name: generated!.name, width: generated!.width, height: generated!.height,
+        cells: Array.from(generated!.terrain),
+      };
+      const raw = editableMap(base);
+      if (raw.targets?.length) {
         input('total').valueAsNumber = raw.targets.length;
         input('total').readOnly = true;
       }
-      if (raw?.starts?.length) {
+      if (raw.starts?.length) {
         input('count').valueAsNumber = raw.starts.length;
         input('count').readOnly = true;
       }
       const count = input('count').valueAsNumber;
       const total = input('total').valueAsNumber;
       const previousRules = appliedConfig.rules ?? {};
-      if (raw) {
-        preview(raw);
-        if (kind === 'drill' && select('objective').value === 'rescue') {
-          element('map-note').textContent += ' · 5 ticks per transfer';
-        }
-        deploy(raw, seed, count, total);
-      } else {
-        const { width, height, name, terrain } = district(seed, count);
-        preview({ width, height, name, cells: Array.from(terrain) });
+      preview(raw);
+      if (kind === 'drill' && select('objective').value === 'rescue') {
+        element('map-note').textContent += ' · 5 ticks per transfer';
       }
+      deploy(raw, seed, count, total);
       button('apply').disabled = false;
       return {
-        seed, count, total, map: raw, radius: input('radius').valueAsNumber,
+        seed, count, total,
+        map: kind === 'district' && !raw.starts?.length && !raw.targets?.length ? undefined : raw,
+        radius: input('radius').valueAsNumber,
         planner: select('planner').value as Config['planner'], strategy: select('strategy').value as Config['strategy'],
         rules: {
           ...previousRules,
@@ -125,6 +245,8 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
     input('initial-radio').valueAsNumber = config.rules?.radio ?? 12;
     input('initial-limit').valueAsNumber = config.rules?.limit ?? 0;
     input('initial-handling').valueAsNumber = config.rules?.handling ?? 0;
+    placement.value = 'none';
+    syncPlacement();
     selectedLandscape = select('landscape').value;
     input('upload').value = '';
     refresh();
@@ -133,6 +255,7 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
   form.oninput = event => {
     const field = event.target;
     if (field === select('landscape') && select('landscape').value !== selectedLandscape) {
+      placementKey = '';
       if (select('landscape').value === 'drill') input('initial-handling').value = '5';
       else if (selectedLandscape === 'drill') input('initial-handling').value = '0';
       selectedLandscape = select('landscape').value;
@@ -149,6 +272,7 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
     const file = input('upload').files?.[0];
     if (!file) return;
     layers.reset();
+    placementKey = '';
     const id = ++selection;
     reader = undefined;
     element('preview').hidden = true;
@@ -159,7 +283,14 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
       if (selection === id) { reader = adapter; refresh(); }
     } catch (error) { if (selection === id) reject(error); }
   };
-  dialog.onclose = () => { selection++; restoreAppliedMap(); };
+  dialog.onclose = () => {
+    selection++;
+    placementKey = '';
+    draftStarts = [];
+    draftTargets = [];
+    placementMap = undefined;
+    restoreAppliedMap();
+  };
   form.onsubmit = event => {
     event.preventDefault();
     const config = refresh();

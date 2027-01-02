@@ -103,7 +103,7 @@ export interface Robot {
 
 export type Edit =
   | { kind: 'wall' | 'clear' | 'person' | 'agent' | 'base'; cell: number }
-  | { kind: 'paint'; tool: 'wall' | 'clear'; cells: number[] }
+  | { kind: 'paint'; tool: 'wall' | 'clear' | 'person' | 'agent'; cells: number[] }
   | { kind: 'dispatch'; id: number; cell: number | null }
   | { kind: 'disable'; id: number }
   | { kind: 'half' }

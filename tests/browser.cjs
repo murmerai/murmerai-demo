@@ -54,6 +54,20 @@ async function check(browser, width, url) {
       throw error;
     }
   };
+  const dragCells = async (id, gridWidth, gridHeight, from, to) => {
+    const box = await control(id).boundingBox();
+    const size = await control(id).evaluate(canvas => ({ width: canvas.width, height: canvas.height }));
+    const scale = Math.min(box.width / size.width, box.height / size.height);
+    const point = ([x, y]) => ({
+      x: box.x + (box.width - size.width * scale) / 2 + (x + 0.5) * size.width * scale / gridWidth,
+      y: box.y + (box.height - size.height * scale) / 2 + (y + 0.5) * size.height * scale / gridHeight,
+    });
+    const start = point(from), end = point(to);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: Math.max(2, Math.abs(to[0] - from[0]) * 3) });
+    await page.mouse.up();
+  };
   await waitFor('tick', '024');
   await waitFor('carried', '6');
   await waitFor('safe', '2 / 16');
@@ -157,8 +171,17 @@ async function check(browser, width, url) {
   const box = await control('world').boundingBox();
   const unit = Math.min(box.width / 46, box.height / 30);
   const point = (x, y) => ({x: box.width / 2 + (x - 21.5) * unit, y: box.height / 2 + (y - 13.5) * unit});
+  const dragWorld = async (from, to) => {
+    const start = point(...from), end = point(...to);
+    await page.mouse.move(box.x + start.x, box.y + start.y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + end.x, box.y + end.y, { steps: Math.max(2, Math.abs(to[0] - from[0]) * 3) });
+    await page.mouse.up();
+  };
   await control('world').click({ position: point(2, 2) });
   await waitFor('active', '9 / 9');
+  await dragWorld([20, 25], [22, 25]);
+  await waitFor('active', '12 / 12');
   await page.locator('[data-tool=wall]').click();
   await control('world').click({ position: point(4, 2) });
   await waitFor('feed', 'Road blocked');
@@ -168,6 +191,8 @@ async function check(browser, width, url) {
   await page.locator('[data-tool=person]').click();
   await control('world').click({ position: point(4, 2) });
   await waitFor('found', '/ 17');
+  await dragWorld([10, 10], [12, 10]);
+  await waitFor('found', '/ 20');
   // Import the bundled examples and multiple source formats, including an in-browser raster.
   const openCustom = async () => {
     await control('configure').click();
@@ -340,8 +365,27 @@ async function check(browser, width, url) {
   await control('upload').setInputFiles({ name: 'alpha.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(alpha)) });
   await waitFor('map-note', 'Alpha');
+  await control('setup-placement').selectOption('agent');
+  await dragCells('preview', 15, 16, [2, 2], [3, 2]);
+  await waitFor('map-note', '2 agents');
+  await control('setup-placement').selectOption('person');
+  await dragCells('preview', 15, 16, [8, 7], [9, 7]);
+  await waitFor('map-note', '2 pins');
+  assert.equal(await control('count').inputValue(), '2');
+  assert.equal(await control('total').inputValue(), '2');
   await control('apply').click();
   await waitFor('world-name', 'Alpha');
+  await waitFor('active', '2 / 2');
+  await waitFor('found', '0 / 2');
+  await control('configure').click();
+  await control('setup-placement').selectOption('agent');
+  await dragCells('preview', 15, 16, [5, 2], [6, 2]);
+  await waitFor('map-note', '4 agents');
+  await page.keyboard.press('Escape');
+  await control('configure').click();
+  await waitFor('map-note', '2 agents');
+  await control('apply').click();
+  await waitFor('active', '2 / 2');
   await control('configure').click();
   await control('upload').setInputFiles({ name: 'bravo.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(bravo)) });

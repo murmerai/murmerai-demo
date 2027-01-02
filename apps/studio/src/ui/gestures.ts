@@ -5,12 +5,15 @@ import { button, element } from './format.ts';
 
 const hints = {
   inspect: '', wall: 'Drag to block streets', clear: 'Drag to reopen streets',
-  person: 'Click a street to send a distress call', agent: 'Click to deploy a responder',
+  person: 'Drag across streets to add survivors', agent: 'Drag across streets to add responders',
   base: 'Click to relocate the clinic', disable: 'Select a responder to disable it',
   dispatch: 'Choose an amber pickup for the selected responder',
 };
 
 type Tool = keyof typeof hints;
+type PaintTool = Extract<Tool, 'wall' | 'clear' | 'person' | 'agent'>;
+const isPaintTool = (tool: Tool): tool is PaintTool =>
+  tool === 'wall' || tool === 'clear' || tool === 'person' || tool === 'agent';
 
 /** Connect consecutive pointer samples even when the pointer crosses
  * several streets between display frames. */
@@ -37,13 +40,13 @@ export function gestures(view: MapView, get: () => Snapshot, edit: (change: Edit
     button('follow').setAttribute('aria-pressed', String(on));
     element('tracked').hidden = !on;
   };
-  const painting = () => tool === 'wall' || tool === 'clear';
+  const painting = () => isPaintTool(tool);
   const pending = new Set<number>();
   let scheduled: number | undefined;
   function flush() {
     if (scheduled !== undefined) cancelAnimationFrame(scheduled);
     scheduled = undefined;
-    if (pending.size && (tool === 'wall' || tool === 'clear')) {
+    if (pending.size && isPaintTool(tool)) {
       edit({ kind: 'paint', tool, cells: [...pending] });
     }
     pending.clear();
@@ -56,7 +59,8 @@ export function gestures(view: MapView, get: () => Snapshot, edit: (change: Edit
     start = undefined;
     view.highlight(null);
     for (const b of tools) b.setAttribute('aria-pressed', String(b.dataset.tool === name));
-    element('tip').textContent = tool === 'person' && get()?.base === null ? 'Click to place a hidden survivor' : hints[tool];
+    element('tip').textContent = tool === 'person' && get()?.base === null ?
+      'Drag across streets to add hidden survivors' : hints[tool];
     element('tip').hidden = !hints[tool];
     canvas.style.cursor = tool === 'inspect' ? 'grab' : 'crosshair';
   }
@@ -95,10 +99,14 @@ export function gestures(view: MapView, get: () => Snapshot, edit: (change: Edit
       if (robot !== undefined) edit({ kind: 'disable', id: robot });
     } else if (tool === 'dispatch') {
       edit({ kind: 'dispatch', id: frame.focus.id, cell });
-    } else if (tool === 'wall' || tool === 'clear') {
+    } else if (painting()) {
       const cells = last < 0 ? [cell] : stroke(last, cell, frame.width);
-      for (const c of cells) if (frame.terrain[c] !== (tool === 'wall' ? 2 : 1)) pending.add(c);
-      if (pending.size && scheduled === undefined) scheduled = requestAnimationFrame(flush);
+      if (tool === 'wall' || tool === 'clear') {
+        for (const c of cells) if (frame.terrain[c] !== (tool === 'wall' ? 2 : 1)) pending.add(c);
+        if (pending.size && scheduled === undefined) scheduled = requestAnimationFrame(flush);
+      } else {
+        for (const c of cells) if (frame.terrain[c] === 1) pending.add(c);
+      }
     } else edit({ kind: tool, cell });
     last = cell;
   }

@@ -16,14 +16,16 @@ The default case opens at tick 24 with 16 robots on Harbor District, seed 111. E
 | **Worlds** | Starts a fresh mission. Choose a terrain, upload a map, set the number of survivors and agents, or switch to a locate-only survey. |
 | **Live controls** | Changes the planner, range, evaporation, weights or time budget at the current tick. |
 | **Block** and **Clear** | Paint a closure or reopen a road. Use 2D when editing narrow streets. |
-| **Survivor** | Issues a distress call to all active units in rescue mode. Adds a hidden person in survey mode. |
-| **Agent** and **Disable** | Add a responder or disable a specific robot. A failed carrier leaves a waiting passenger at its last cell. |
+| **Survivor** | Click to add one case or drag across connected streets to add one per cell. Calls active units in rescue mode; cases stay hidden in survey mode. |
+| **Agent** and **Disable** | Click to deploy one responder or drag across connected streets to deploy several. Disable a specific robot. A failed carrier leaves a waiting passenger at its last cell. |
 | **Clinic** | Moves the handoff point and refreshes the escape lanes. |
 | **Radio links** | Shows sender range. Field communications lists the actual report changes, participants, tick and location. |
 | **Sound** | Starts optional motor ambience and event cues for detection, messages, boarding and handoff. |
 | **Save map** | Saves current streets, walls and clinic to JSON. Loading it creates a fresh deployment. |
 
 Use Inspect to drag the camera. Shift-drag or select Rotate to orbit the 3D view. Use the zoom buttons and Fit world to return to the full district. The 3D renderer projects extruded terrain with an orthographic camera. Navigation stays on a ground grid with four neighbors. Building heights are schematic.
+
+In **Worlds**, choose **Paint starting positions → Agents** or **Survivors**, then drag across connected open streets in the preview. Each distinct cell becomes one starting marker. These placements are applied with the new mission; in the live map, the Agent and Survivor tools add markers to the current run.
 
 ## Street Rescue drill
 

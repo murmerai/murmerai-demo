@@ -243,6 +243,10 @@
         </section>
       </div>
       <canvas id="preview" aria-label="Map preview"></canvas><p id="map-note" role="status"></p>
+      <div class="fields"><label id="placement-control">Paint starting positions<select id="setup-placement">
+        <option value="none">Off</option><option value="agent">Agents</option><option value="person">Survivors</option>
+      </select></label></div>
+      <p id="placement-note" role="status">Choose Agents or Survivors, then drag across connected open streets. Each cell places one.</p>
       <div class="fields">
         <label>Map seed<input id="seed" required type="number" min="0" max="4294967295" step="1"></label>
         <label>Agents<input id="count" required type="number" min="1" max="200" step="1"></label>

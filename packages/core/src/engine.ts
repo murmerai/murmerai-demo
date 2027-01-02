@@ -332,6 +332,39 @@ export class Simulation {
     incident.record('edit', (value === WALL ? 'Road blocked' : 'Road reopened') + suffix, changed[0]);
   }
 
+  #markers(tool: 'person' | 'agent', cells: number[]): void {
+    const world = this.#world;
+    const incident = this.#incident;
+    const additions = [...new Set(cells)];
+    if (!additions.length || additions.some(cell => !inside(world, cell))) {
+      throw new RangeError('Paint inside the map');
+    }
+    if (additions.some(cell => world.terrain[cell] !== OPEN || !this.#eligible.has(cell))) {
+      throw new RangeError('Choose connected open streets');
+    }
+    if (tool === 'agent') {
+      if (this.#units.length + additions.length > 200) throw new RangeError('Maximum 200 responders');
+      const occupied = new Set(this.#occupied);
+      for (const cell of additions) {
+        if (occupied.has(cell)) throw new RangeError('Choose vacant streets for responders');
+        occupied.add(cell);
+      }
+      for (const cell of additions) {
+        const id = this.#units.length;
+        this.#deploy(cell);
+        incident.record('edit', 'Reinforcement deployed', cell, id);
+      }
+    } else {
+      if (this.#metrics.total + additions.length > 128) throw new RangeError('Maximum 128 survivors');
+      const ground = new Set(incident.ground);
+      for (const cell of additions) {
+        if (ground.has(cell) || cell === incident.base) throw new RangeError('Choose vacant streets for survivors');
+        ground.add(cell);
+      }
+      for (const cell of additions) incident.report(cell, this.#units);
+    }
+  }
+
   /** Operator commands take effect at a tick boundary. Invalid edits are rejected before commit. */
   edit(edit: Edit): void {
     const world = this.#world;
@@ -362,7 +395,9 @@ export class Simulation {
     } else if (edit.kind === 'dispatch') {
       this.#dispatch(edit.id, edit.cell);
     } else if (edit.kind === 'paint') {
-      this.#roads(edit.cells, edit.tool === 'wall' ? WALL : OPEN);
+      if (edit.tool === 'wall' || edit.tool === 'clear') {
+        this.#roads(edit.cells, edit.tool === 'wall' ? WALL : OPEN);
+      } else this.#markers(edit.tool, edit.cells);
     } else if (edit.kind === 'disable') {
       const unit = this.#units[edit.id];
       if (!unit?.robot.active) throw new RangeError('Choose an active responder');
@@ -378,13 +413,8 @@ export class Simulation {
           throw new RangeError('Choose a connected street');
         }
         if (kind === 'base' && !this.#eligible.has(cell)) throw new RangeError('Choose a connected street');
-        if (kind === 'person') {
-          if (incident.ground.includes(cell) || cell === incident.base) throw new RangeError('Choose a vacant street');
-          incident.report(cell, this.#units);
-        } else if (kind === 'agent') {
-          if (this.#units.length >= 200 || this.#occupied.has(cell)) throw new RangeError('Choose a vacant street. Maximum 200 units');
-          this.#deploy(cell);
-          incident.record('edit', 'Reinforcement deployed', cell, this.#units.length - 1);
+        if (kind === 'person' || kind === 'agent') {
+          this.#markers(kind, [cell]);
         } else {
           if (incident.base === null) throw new RangeError('Clinic placement requires rescue mode');
           incident.base = cell;

@@ -312,6 +312,8 @@ input[type=range] {height:20px;padding:0;accent-color:var(--mint);cursor:pointer
 #upload {width:100%;padding:6px}
 #preview {width:100%;object-fit:contain;height:132px;image-rendering:pixelated;background:#0b141c;border-radius:7px}
 #map-note {font-size:14px;color:var(--mint)}
+#placement-control {grid-column:1/-1}
+#placement-note {font-size:13px;margin:0 0 8px}
 #map-note,#configuration {overflow-wrap:anywhere}
 #config-dialog:has(#apply:disabled) #map-note {color:#ffbd99}
 #importer input[type=checkbox] {display:inline;width:16px;height:16px;accent-color:var(--mint)}
@@ -398,6 +400,7 @@ input[type=range] {height:20px;padding:0;accent-color:var(--mint);cursor:pointer
 .layer-bar {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
 #road-status {flex:1}
 #preview.pick {cursor:crosshair}
+#preview.paint {cursor:crosshair}
 #preview {object-fit:contain}
 #vector-options .fields {grid-template-columns:repeat(auto-fit,minmax(122px,1fr))}
 .image-only:has(input:disabled) {display:none}

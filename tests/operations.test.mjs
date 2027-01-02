@@ -109,6 +109,22 @@ test('each road batch is atomic, including duplicate cells, protected sites and 
   assert.equal(m.metrics.accessible, 40);
 });
 
+test('agent and survivor brush strokes add distinct markers atomically', () => {
+  const m = mission();
+  const before = m.snapshot();
+  assert.throws(() => m.edit({ kind: 'paint', tool: 'agent', cells: [13, -1] }), RangeError);
+  assert.deepEqual(m.snapshot(), before);
+  m.edit({ kind: 'paint', tool: 'agent', cells: [13, 14, 14] });
+  assert.equal(m.metrics.active, 3);
+  assert.deepEqual(m.snapshot().robots.map(robot => robot.at), [11, 13, 14]);
+  m.edit({ kind: 'paint', tool: 'person', cells: [16, 17] });
+  assert.equal(m.metrics.total, 3);
+  assert.equal(m.metrics.found, 2);
+  const after = m.snapshot();
+  assert.throws(() => m.edit({ kind: 'paint', tool: 'person', cells: [19, 10] }), /vacant streets/);
+  assert.deepEqual(m.snapshot(), after);
+});
+
 test('a replay retains dispatch, brush strokes, and transfer timers', () => {
   let state;
   const send = createSession(frame => { state = structuredClone(frame); });

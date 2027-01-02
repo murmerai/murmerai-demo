@@ -50,7 +50,7 @@ export function streetLayers(refresh: () => void) {
     return result.map;
   }
   preview.onclick = e => {
-    if (!fit || element('vector-options').hidden) return;
+    if (preview.dataset.placementTool !== 'none' || !fit || element('vector-options').hidden) return;
     const rect = preview.getBoundingClientRect();
     const scale = Math.min(rect.width / fit.width, rect.height / fit.height);
     const x = (e.clientX - rect.left - rect.width / 2) / scale + fit.width / 2;
