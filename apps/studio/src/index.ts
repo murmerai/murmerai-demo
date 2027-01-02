@@ -18,7 +18,7 @@ export function start(workerUrl: string): void {
   const send = connect(workerUrl, receive);
   const view = new MapView(element<HTMLCanvasElement>('world'));
   const effects = soundEffects();
-  let config: Config = { ...rescue };
+  let config: Config = { ...rescue, strategy: 'coordinated' };
   let frame: Extract<Response, { type: 'frame' }> | undefined;
   let trials: Trial[] = [];
   let reporting = false;
@@ -117,7 +117,7 @@ export function start(workerUrl: string): void {
   select('robot').onchange = () => focus(Number(select('robot').value));
   function displayLayer() {
     if (frame) view.render(snapshot(), layer(), period());
-    element('surface-key').textContent = { private: 'Known', team: 'Explored', scent: 'Signal', radio: 'Explored' }[layer()];
+    element('surface-key').textContent = { private: 'Known', team: 'Explored', scent: 'Signal', radio: 'Explored', traffic: 'Explored' }[layer()];
   }
   select('layer').onchange = displayLayer;
   button('links').onclick = () => {
@@ -160,14 +160,20 @@ export function start(workerUrl: string): void {
   }
   presentation(pause);
   button('review').onclick = () => send({ type: 'seek', tick: snapshot().metrics.tick - 1 });
-  configure(activeConfig, next => { config = next; load(); }, pause);
+  configure(activeConfig, next => { config = next;
+    if (next.map?.name === 'Passing Lane') {
+      select('layer').value = 'traffic';
+      button('flat').click();
+    }
+    load();
+    displayLayer(); }, pause);
   liveControls(snapshot, change);
   function runComparison(): void {
     stopPlayback?.();
     button('export').disabled = true;
     button('rerun').disabled = true;
     button('sync').disabled = true;
-    element('chart').textContent = 'Running two fresh missions…';
+    element('chart').textContent = 'Running fresh missions…';
     element('rows').replaceChildren();
     trials = [];
     send({ type: 'compare', config: activeConfig() });

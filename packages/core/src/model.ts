@@ -80,6 +80,10 @@ export interface Metrics {
   moves: number;
   revisits: number;
   conflicts: number;
+  waits: number;
+  yields: number;
+  cycles: number;
+  reroutes: number;
   messages: number;
 }
 
@@ -107,7 +111,7 @@ export type Edit =
 
 export interface MissionEvent {
   tick: number;
-  kind: 'sight' | 'load' | 'safe' | 'radio' | 'edit' | 'loss' | 'dispatch';
+  kind: 'sight' | 'load' | 'safe' | 'radio' | 'edit' | 'loss' | 'dispatch' | 'traffic';
   agent: number | null;
   cell: number;
   peer?: number;
@@ -124,6 +128,7 @@ export interface Snapshot extends Grid {
   surveyed: Uint8Array;
   signal: Float32Array;
   robots: Robot[];
+  traffic: TrafficPlan[];
   located: number[];
   base: number | null;
   links: [number, number][];
@@ -167,4 +172,16 @@ export interface Blueprint {
   targets?: number[];
   base?: number;
   starts?: number[];
+}
+
+export interface TrafficPlan {
+  id: number;
+  priority: number;
+  age: number;
+  path: number[];
+  peer?: number;
+  conflict?: number;
+  mode: 'clear' | 'wait' | 'yield' | 'hold' | 'detour' | 'blocked';
+  cycle: boolean;
+  looping: boolean;
 }

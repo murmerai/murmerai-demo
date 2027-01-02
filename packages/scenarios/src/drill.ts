@@ -23,3 +23,14 @@ export function streetDrill(): Blueprint {
       at(31, 10), at(38, 9), at(40, 18), at(28, 22)],
   };
 }
+
+/** Three adjacent starts, a single passing bay and a one-cell clinic approach. */
+export function passingLane(): Blueprint {
+  const width = 15, height = 7;
+  const cells = Array<number>(width * height).fill(WALL);
+  const row = 3 * width;
+  cells.fill(OPEN, row, row + width);
+  cells[row - width + 7] = OPEN;
+  return { name: 'Passing Lane', width, height, cells, starts: [row + 1, row + 2, row + 3],
+    targets: [row], base: row + 14 };
+}

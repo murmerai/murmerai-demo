@@ -401,3 +401,12 @@ input[type=range] {height:20px;padding:0;accent-color:var(--mint);cursor:pointer
 #preview {object-fit:contain}
 #vector-options .fields {grid-template-columns:repeat(auto-fit,minmax(122px,1fr))}
 .image-only:has(input:disabled) {display:none}
+
+#traffic-status {font:12px/1.5 var(--mono);color:var(--mint);margin:0 0 10px}
+#traffic-status:not([data-mode=clear]),#feed .traffic span+span,#third h2 {color:var(--gold)}
+#traffic-status[data-mode=blocked] {color:#ffa38c}
+#series {flex-wrap:wrap;gap:8px 15px}
+#series span:nth-child(3) i {border-color:var(--gold);border-top-style:dotted}
+@media(min-width:731px) {
+  .compare:has(#third:not([hidden])) {grid-template-columns:repeat(3,minmax(0,1fr))}
+}

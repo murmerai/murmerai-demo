@@ -20,6 +20,7 @@ export function createMission(config: Config): Simulation {
 /** Keep experiment budgets separate from the interactive mission clock. */
 export function compare(config: Config, ticks = 100, record = false): Trial[] {
   const strategies: Strategy[] = ['swarm', 'independent'];
+  if (config.rules?.objective === 'rescue' || config.strategy === 'coordinated') strategies.push('coordinated');
   return strategies.map(strategy => {
     const simulation = createMission({ ...config, rules: { ...config.rules, limit: 0 }, strategy });
     const samples = [];

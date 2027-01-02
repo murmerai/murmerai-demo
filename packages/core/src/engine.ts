@@ -8,6 +8,7 @@ import { randomFrom, shuffle } from './random.ts';
 import { intervention } from './dispatch.ts';
 import { Incident, type Responder } from './incident.ts';
 import { clinic, markLane, reachable, validate, validateRules } from './world.ts';
+import { Traffic, type Intent } from './traffic.ts';
 
 interface Unit extends Responder {
   memory: Memory;
@@ -25,6 +26,7 @@ export class Simulation {
   readonly #footprints: Uint8Array;
   readonly #signal: Float32Array;
   readonly #incident: Incident;
+  readonly #traffic = new Traffic();
   readonly #occupied = new Set<number>();
   readonly #reserved = new Set<number>();
 
@@ -35,7 +37,7 @@ export class Simulation {
     const accessible = validate(world, rules);
     this.#metrics = {
       tick: 0, active: 0, found: 0, total: world.targets.length, safe: 0, carried: 0, messages: 0,
-      covered: 0, accessible, moves: 0, revisits: 0, conflicts: 0,
+      covered: 0, accessible, moves: 0, revisits: 0, conflicts: 0, waits: 0, yields: 0, cycles: 0, reroutes: 0,
     };
     const size = world.terrain.length;
     this.#surveyed = new Uint8Array(size);
@@ -102,7 +104,7 @@ export class Simulation {
         }
       }
     }
-    const radio = this.#policy.id === 'swarm' ? this.#rules.radio : 0;
+    const radio = this.#policy.id === 'swarm' || this.#policy.id === 'coordinated' ? this.#rules.radio : 0;
     this.#incident.process(world, this.#units, radio, this.#rules.handling);
     this.#reserved.clear();
     for (const { robot } of this.#units) {
@@ -122,7 +124,49 @@ export class Simulation {
         unit.decision = this.#policy.decide(this.#view(unit));
       }
     }
-    if (running && this.#incident.base !== null) this.#relieveCongestion();
+    if (!running) this.#traffic.reset();
+    else if (this.#policy.id === 'coordinated') this.#coordinate();
+    else if (this.#incident.base !== null) this.#relieveCongestion();
+  }
+
+  #coordinate(): void {
+    const intents: Intent[] = [];
+    const prior = new Map(this.#traffic.plans);
+    for (const unit of this.#units) {
+      const { robot, memory, decision } = unit;
+      if (!decision) continue;
+      const tail = robot.trail.slice(-6);
+      const looping = !robot.service && tail.length === 6 && new Set(tail).size <= 3 &&
+        tail.filter(c => c === robot.at).length >= 3;
+      let route = decision.route.path;
+      // Separate a blocked task from a missing task. Advertise the desired
+      // lane without treating a moving neighbor as a permanent wall.
+      if (!robot.service && (!route.length || looping || (robot.cargo !== null && decision.purpose !== 'return'))) {
+        const view = { ...this.#view(unit), occupied: new Set<number>() };
+        const desired = robot.assignment === null ? this.#policy.decide(view)
+          : intervention(robot, this.#world, memory, view);
+        if (desired?.route.path.length) route = desired.route.path;
+      }
+      const urgency = robot.cargo !== null ? 12 : robot.assignment !== null ? 8 :
+        decision.purpose === 'collect' ? 5 : route.length ? 1 : 0;
+      intents.push({ id: robot.id, at: robot.at, route, urgency, looping, fixed: !!robot.service,
+        open: cell => memory.known[cell] === OPEN });
+    }
+    this.#traffic.plan(this.#world, intents, this.#metrics.tick);
+    for (const plan of this.#traffic.plans.values()) {
+      const { id, mode, peer, conflict, cycle, looping } = plan;
+      const prev = prior.get(id);
+      const position = this.#units[id].robot.at;
+      if (cycle && !prev?.cycle) this.#incident.record('traffic', 'Wait cycle detected', position, id);
+      if (looping && !prev?.looping) this.#incident.record('traffic', 'Repeated movement detected', position, id);
+      if (mode === prev?.mode && peer === prev.peer) continue;
+      if (mode === 'clear' && (!prev || prev.mode === 'clear')) continue;
+      const detail = {
+        clear: 'Lane released', wait: 'Waiting for reserved space', hold: 'Holding passing point',
+        blocked: 'No progress in five-tick plan', yield: 'Giving way', detour: 'Adjusted reservation',
+      }[mode];
+      this.#incident.record('traffic', detail, conflict ?? position, id, peer);
+    }
   }
 
   /** Idle responders move aside when they obstruct a carrier. */
@@ -158,7 +202,15 @@ export class Simulation {
       const unit = this.#units[(i + metrics.tick) % this.#units.length];
       const { robot, decision } = unit;
       robot.last = robot.at;
-      const next = decision?.route.path[1];
+      const plan = this.#traffic.plans.get(robot.id);
+      const next = plan?.path[1] ?? decision?.route.path[1];
+      if (plan) {
+        if (plan.cycle) metrics.cycles++;
+        if (plan.mode === 'yield') metrics.yields++;
+        if (plan.mode === 'detour') metrics.reroutes++;
+        if (plan.mode === 'wait' || plan.mode === 'hold' || plan.mode === 'blocked') metrics.waits++;
+        if (next === robot.at) continue;
+      }
       if (!robot.active || next === undefined) continue;
       if (!inside(this.#world, next) || distance(this.#world.width, robot.at, next) !== 1 ||
           unit.memory.known[next] !== OPEN || this.#world.terrain[next] !== OPEN ||
@@ -180,6 +232,7 @@ export class Simulation {
       this.#footprints[cell] = 1;
       this.#signal[cell] = Math.min(3, this.#signal[cell] + 1);
     }
+    this.#traffic.advance();
     metrics.tick++;
     this.#observeAndPlan();
   }
@@ -197,6 +250,7 @@ export class Simulation {
     const rng = randomFrom(this.#world.seed ^ this.#metrics.tick ^ active.length);
     const count = Math.ceil(active.length * ratio);
     for (const unit of shuffle(active, rng).slice(0, count)) this.#remove(unit);
+    this.#traffic.reset();
     this.#observeAndPlan();
   }
 
@@ -305,6 +359,7 @@ export class Simulation {
         }
       }
     }
+    this.#traffic.reset();
     this.#observeAndPlan();
   }
 
@@ -320,7 +375,7 @@ export class Simulation {
       name, seed, width, height, terrain, geography: this.#world.geography, phase: this.phase, metrics: this.metrics,
       surveyed: this.#surveyed, signal: this.#signal, located: this.#incident.pending,
       base: this.#incident.base, events: this.#incident.events, links: this.#incident.links, rules: this.#rules,
-      robots: this.#units.map(unit => unit.robot),
+      robots: this.#units.map(unit => unit.robot), traffic: [...this.#traffic.plans.values()],
       focus: {
         id, known: memory.known, visible, contacts: [...view.contacts], frontiers: [...memory.frontiers], decision,
         comparison: problem ? { astar: search(problem, 'astar'), bfs: search(problem, 'bfs') } : null,

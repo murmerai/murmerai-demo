@@ -64,3 +64,46 @@ export function label(ctx: Context, f: Snapshot, p: ScreenPose, u: number, width
   ctx.textAlign = 'center';
   ctx.fillText('A-' + String(f.focus.id + 1).padStart(2, '0'), left + 24, top + 14);
 }
+
+/** The scheduler's actual rolling slots, separate from the spatial trace. */
+export function reservations(ctx: Context, f: Snapshot, camera: Camera, poses: ScreenPose[]): void {
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const selected of [false, true]) {
+    for (const p of f.traffic) {
+      if ((p.id === f.focus.id) !== selected) continue;
+      const yielding = p.mode === 'yield' || p.mode === 'hold';
+      const color = yielding ? '#ffc377' : selected ? '#71f0c1' : '#89b3ff';
+      ctx.globalAlpha = selected || yielding ? 1 : 0.55;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = selected ? 3 : 1.6;
+      ctx.beginPath();
+      ctx.moveTo(poses[p.id].px, poses[p.id].py);
+      for (const cell of p.path.slice(1)) ctx.lineTo(...camera.point(cell));
+      ctx.stroke();
+      for (let t = 1; t < p.path.length; t++) {
+        if (p.path[t] === p.path[t - 1]) continue;
+        const [x, y] = camera.point(p.path[t]);
+        const numbered = selected && camera.scale >= 19;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x, y, numbered ? 7 : selected ? 3 : 2, 0, Math.PI * 2);
+        ctx.fill();
+        if (numbered) {
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#081b2a';
+          ctx.font = 'bold 10px sans-serif';
+          ctx.fillText(String(t), x, y + 3.5);
+        }
+      }
+      if (p.conflict !== undefined) {
+        ctx.strokeStyle = '#ff917b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(...camera.point(p.conflict), Math.max(6, camera.scale * 0.43), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+}
