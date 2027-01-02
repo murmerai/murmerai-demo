@@ -8,15 +8,24 @@ async function check(browser, width, url) {
   const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
   const errors = [];
   const network = [];
+  const requests = [];
   page.on('pageerror', error => { errors.push(error.message); console.error(error); });
   page.on('request', request => {
-    if (/^https?:/.test(request.url())) network.push(request.url());
+    if (/^https?:/.test(request.url())) {
+      network.push(request.url());
+      requests.push(request.url());
+    }
+  });
+  page.on('response', response => {
+    if (response.url().startsWith(new URL(url).origin) && response.status() >= 400) {
+      errors.push(`${response.status()} ${response.url()}`);
+    }
   });
   await page.goto(url);
   const control = id => page.locator('#' + id);
-  const waitFor = async (id, text) => {
+  const waitFor = async (id, text, timeout = 7000) => {
     try {
-      await control(id).filter({ hasText: text }).waitFor({ timeout: 7000 });
+      await control(id).filter({ hasText: text }).waitFor({ timeout });
     } catch (error) {
       console.error('Observed', width, id, await control(id).textContent(), await control('failure').textContent());
       throw error;
@@ -25,6 +34,18 @@ async function check(browser, width, url) {
   await waitFor('tick', '024');
   await waitFor('carried', '6');
   await waitFor('safe', '2 / 16');
+  await page.reload();
+  await waitFor('tick', '024');
+  await waitFor('carried', '6');
+  if (/^https?:/.test(url)) {
+    const site = new URL(url);
+    const mount = site.pathname.endsWith('/') ? site.pathname : site.pathname + '/';
+    assert.ok(requests.some(request => new URL(request).pathname.endsWith('/worker.js')),
+      'Expected the module worker to load');
+    assert.ok(requests.filter(request => new URL(request).origin === site.origin)
+      .every(request => new URL(request).pathname.startsWith(mount)),
+    'Expected all site assets to load from the configured mount path');
+  }
   assert.equal(await control('spatial').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth), true);
   await control('present').click();
@@ -186,9 +207,20 @@ async function check(browser, width, url) {
   await waitFor('active', '5 / 5');
   await control('follow').click();
   await waitFor('tracked', 'A-05');
-  for (let i = 0; i < 3; i++) await control('step').click();
+  await control('step').click();
+  await waitFor('tick', '001');
+  await control('trace').click();
+  await waitFor('trace-title', 'A-05 · Search at tick 1');
+  await page.keyboard.press('Escape');
+  for (let i = 0; i < 2; i++) await control('step').click();
   await waitFor('purpose', 'Boarding');
   await waitFor('action', '5 ticks left');
+  if (width === 1366) {
+    await control('speed').selectOption('8');
+    await control('play').click();
+    await waitFor('safe', '8 / 8', 60000);
+    await waitFor('status', 'Finished', 60000);
+  }
   assert.equal(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth), true);
   await control('guide').click();
   await page.keyboard.press('Escape');

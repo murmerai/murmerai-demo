@@ -6,6 +6,8 @@ Murmur is a search and rescue simulator for studying how autonomous agents coope
 
 [Quick start](#quick-start) · [Operator guide](docs/rescue-studio.md) · [Architecture](docs/architecture.md) · [AI project brief](docs/ai-project.md) · [دليل العرض](docs/demo-ar.md) · [Contributing](CONTRIBUTING.md)
 
+**GitHub Pages demo:** [murmerai.github.io/murmerai-demo](https://murmerai.github.io/murmerai-demo/) (published by verified releases to `main`)
+
 ## Quick start
 
 Use **Node.js 24.12 or newer**. A clean source checkout can build, run and test without installing packages.
