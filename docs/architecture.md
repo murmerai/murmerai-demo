@@ -1,6 +1,6 @@
 # Architecture
 
-The engine owns the physical world. A policy has a narrower view, and an observer has a separate, read-only snapshot. These are three different data contracts.
+The engine owns the physical world. The [operator guide](rescue-studio.md) describes live rescue and the original survey mode. A policy has a narrower view, and an observer has a separate, read-only snapshot. These are three different data contracts.
 
 ```mermaid
 flowchart TD
@@ -58,12 +58,12 @@ The public entry point of each package is `src/index.ts`. Imports use relative p
 
 | Package | Direct dependencies inside the workspace |
 | --- | --- |
-| `@mermerai/search` | None |
-| `@mermerai/core` | Search |
-| `@mermerai/scenarios` | Core, search |
-| `@mermerai/behaviors` | Core, search |
-| `@mermerai/protocol` | Core, search and behaviors, through type imports |
-| `@mermerai/studio` | Core, scenarios, behaviors and protocol |
+| `@murmerai/search` | None |
+| `@murmerai/core` | Search |
+| `@murmerai/scenarios` | Core, search |
+| `@murmerai/behaviors` | Core, search |
+| `@murmerai/protocol` | Core, search and behaviors, through type imports |
+| `@murmerai/studio` | Core, scenarios, behaviors and protocol |
 
 ## Adding a policy
 
@@ -86,16 +86,24 @@ Pass it to `new Simulation(scenario, stationary)` for a headless test. For an in
 
 ## Adding a scenario
 
-Return a `Scenario` containing a positive rectangular grid of `OPEN` and `WALL` cell codes, a name, a seed, distinct starts and reachable targets. The engine supports arbitrary rectangular dimensions. The current Studio labels and scenario picker are tailored to Harbor District. A second scenario should supply its own presentation labels and stopping rules.
+Return a `Scenario` containing a positive rectangular grid of `OPEN` and `WALL` cell codes, a name, a seed, distinct starts and reachable targets. The engine supports arbitrary rectangular dimensions. For Studio, return a Blueprint from a new adapter. The shared deployment function validates the grid, finds the largest connected street network and places responders and targets. Geographic and image parsers stay in the browser adapter. They supply plain cells to the simulation.
 
 ## Scaling boundaries
 
 Let A be the number of agents and V the number of grid cells. Private dense maps require O(AV) storage. Terrain, aggregate coverage and trace decay require O(V). A hash set supports direct occupancy lookup. Each sensor explores a bounded neighborhood. Only newly observed cells and their neighbors require frontier updates.
 
-Scoring and sorting F candidate frontiers takes O(F log F) plus local crowd checks. The planner retries candidates if visible occupants disconnect a route. BFS takes O(V + E) for one request, while heap-based A* can visit much of the grid. The inspector solves both planners for one selected agent. Each frame currently copies the map, recent trails and up to 501 metric samples. Profile search and serialization before increasing the grid or mission budget.
+Scoring and sorting F candidate frontiers takes O(F log F) plus local crowd checks. The planner retries candidates if visible occupants disconnect a route. BFS takes O(V + E) for one request, while heap-based A* can visit much of the grid. The inspector solves both planners for one selected agent. Each frame copies the map, recent trails, a bounded event feed and up to 1,200 metric samples. Radio checks pairs of active agents and exchanges time-stamped contacts within range. Seeking rebuilds the mission and can take longer on dense maps or very long timelines. Profile search and serialization before increasing the grid or mission budget.
 
 The engine uses trusted in-process TypeScript policies. Its API separates knowledge by design. It does not sandbox adversarial plugins.
 
 ## Decisions and next steps
 
-See [ADR 0001](adr/0001-runtime.md) for the deployment choice. The next useful experiments are policy ablations, replayable intervention logs and temporary obstructions with explicit coverage semantics.
+See [ADR 0001](adr/0001-runtime.md) for the deployment choice.
+
+### Rescue and intervention flow
+
+The engine separates passenger transitions and peer reports in [Incident](../packages/core/src/incident.ts). The [world utilities](../packages/core/src/world.ts) validate reachability and brief escape lanes. [Studio sessions](../apps/studio/src/session.ts) own the clock and record successful commands by tick. Every command received at a given tick is applied in order after movement. Seeking replays the same commands. A new edit truncates the future.
+
+At a closure the engine checks that all active responders and remaining cases can still reach the clinic. A rejected closure restores the prior street. A successful edit refreshes already-known cells, signs fresh evacuation lanes and recalculates reachable coverage. The numerator counts surveyed streets currently in that connected area. Lane knowledge does not count as sensing. A reopened cell must be sensed again. In locate-only mode the denominator is the union of areas reachable from active units when the edit occurs.
+
+The original survey keeps its deterministic seed-111 teaching case and benchmark. The 3D projection affects drawing and picking only. Experiments record compact agent tracks alongside samples for synchronized playback, independently of the operator timeline.

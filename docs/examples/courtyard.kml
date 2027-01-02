@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>Courtyard exercise</name>
+    <Placemark><name>West building</name><Polygon><outerBoundaryIs><LinearRing>
+      <coordinates>31.001,30.001 31.004,30.001 31.004,30.006 31.001,30.006 31.001,30.001</coordinates>
+    </LinearRing></outerBoundaryIs></Polygon></Placemark>
+    <Placemark><name>East building</name><Polygon><outerBoundaryIs><LinearRing>
+      <coordinates>31.006,30.001 31.009,30.001 31.009,30.006 31.006,30.006 31.006,30.001</coordinates>
+    </LinearRing></outerBoundaryIs></Polygon></Placemark>
+    <Placemark><name>Passage</name><LineString>
+      <coordinates>31.000,30.0035 31.010,30.0035</coordinates>
+    </LineString></Placemark>
+    <Placemark><name>First person</name><Point><coordinates>31.000,30.006</coordinates></Point></Placemark>
+    <Placemark><name>Second person</name><Point><coordinates>31.010,30.001</coordinates></Point></Placemark>
+    <Placemark><name>Third person</name><Point><coordinates>31.008,30.0035</coordinates></Point></Placemark>
+  </Document>
+</kml>

@@ -11,7 +11,7 @@ export const input = (id: string) => element<HTMLInputElement>(id);
 export const button = (id: string) => element<HTMLButtonElement>(id);
 export const robotName = (id: number) => 'A-' + String(id + 1).padStart(2, '0');
 export const plannerName = (planner: Config['planner']) => planner === 'astar' ? 'A*' : 'BFS';
-export const strategyName = (strategy: Config['strategy']) => strategy === 'swarm' ? 'Swarm' : 'Independent';
+export const strategyName = (strategy: Config['strategy']) => strategy === 'coordinated' ? 'Coordinated' : strategy === 'swarm' ? 'Swarm' : 'Independent';
 export const percent = (value: number) => value.toFixed(1) + '%';
 export const formatNumber = (value: number) => value.toLocaleString('en-US');
 
@@ -20,17 +20,18 @@ export function coordinate(cell: number, width: number): string {
 }
 
 export function action(from: number, to: number | undefined, width: number): string {
-  if (to === undefined) return 'Wait';
+  if (to === undefined || to === from) return 'Wait';
   if (to % width !== from % width) return to > from ? 'Move east' : 'Move west';
   return to > from ? 'Move south' : 'Move north';
 }
 
 export function download(config: Config, groups: Pick<Trial, 'strategy' | 'samples'>[]): void {
-  const lines = ['seed,agents,radius,planner,strategy,tick,covered,accessible,coverage_pct,found,total,active,moves,revisits,conflicts'];
+  const lines = ['seed,agents,radius,planner,strategy,tick,covered,accessible,coverage_pct,found,total,active,moves,revisits,conflicts,carried,safe,messages,traffic_waits,yield_moves,cycle_agent_ticks,replanned_moves'];
   for (const { strategy, samples } of groups) {
     for (const p of samples) {
       lines.push([config.seed, config.count, config.radius, config.planner, strategy, p.tick, p.covered,
-        p.accessible, p.coverage.toFixed(4), p.found, p.total, p.active, p.moves, p.revisits, p.conflicts].join(','));
+        p.accessible, p.coverage.toFixed(4), p.found, p.total, p.active, p.moves, p.revisits, p.conflicts, p.carried, p.safe, p.messages,
+        p.waits, p.yields, p.cycles, p.reroutes].join(','));
     }
   }
   const file = new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
@@ -43,8 +44,10 @@ export function download(config: Config, groups: Pick<Trial, 'strategy' | 'sampl
 
 export function historyPlot(samples: Sample[]): string {
   const end = samples[samples.length - 1];
-  const pts = samples.map(p => {
-    const x = end.tick ? p.tick * 299 / end.tick : 0;
+  const stride = Math.ceil(samples.length / 300);
+  const pts = samples.filter((p, i) => i % stride === 0 || p === end).map(p => {
+    const start = samples[0].tick;
+    const x = end.tick > start ? (p.tick - start) * 299 / (end.tick - start) : 0;
     return x.toFixed(1) + ',' + (60 - p.coverage * 0.58).toFixed(1);
   });
   const tail = pts[pts.length - 1].split(',');

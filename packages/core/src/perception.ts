@@ -37,6 +37,14 @@ export function sense(world: Scenario, at: number, radius: number): number[] {
 export function observe(
   world: Scenario, memory: Memory, visible: number[], signal: Float32Array, tick: number,
 ): void {
+  learnTerrain(world, memory, visible);
+  for (const cell of visible) {
+    memory.signal[cell] = signal[cell];
+    memory.observedAt[cell] = tick;
+  }
+}
+
+export function learnTerrain(world: Scenario, memory: Memory, visible: readonly number[]): void {
   const dirty = new Set<number>();
   for (const cell of visible) {
     if (memory.known[cell] !== world.terrain[cell]) {
@@ -44,8 +52,6 @@ export function observe(
       dirty.add(cell);
       for (const neighbor of neighbors(world, cell)) dirty.add(neighbor);
     }
-    memory.signal[cell] = signal[cell];
-    memory.observedAt[cell] = tick;
   }
   for (const cell of dirty) {
     if (isFrontier(world, memory.known, cell)) memory.frontiers.add(cell);

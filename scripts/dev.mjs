@@ -7,13 +7,20 @@ import { rootDirs } from './modules.mjs';
 
 const mime = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-  '.ttf': 'font/ttf', '.svg': 'image/svg+xml', '.txt': 'text/plain',
+  '.mp3': 'audio/mpeg', '.ttf': 'font/ttf', '.svg': 'image/svg+xml', '.txt': 'text/plain',
 };
 const port = Number(process.env.PORT || 4173);
 const root = resolve('dist');
+const mountPath = process.env.BASE_PATH ? '/' + process.env.BASE_PATH.split('/').filter(Boolean).join('/') : '';
 createServer(async (req, res) => {
   try {
-    const pathname = new URL(req.url, 'http://localhost').pathname;
+    const requestPath = new URL(req.url, 'http://localhost').pathname;
+    let pathname = requestPath;
+    if (mountPath) {
+      if (requestPath === mountPath || requestPath === mountPath + '/') pathname = '/';
+      else if (requestPath.startsWith(mountPath + '/')) pathname = requestPath.slice(mountPath.length);
+      else throw new Error();
+    }
     const file = resolve(root, pathname === '/' ? 'index.html' : '.' + decodeURIComponent(pathname));
     if (!file.startsWith(root + sep) || !mime[extname(file)]) throw new Error();
     const bytes = await readFile(file);
@@ -22,7 +29,7 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404).end('Not found');
   }
-}).listen(port, '127.0.0.1', () => console.log(`Murmur Studio  http://127.0.0.1:${port}/`));
+}).listen(port, '127.0.0.1', () => console.log(`Murmur Studio  http://127.0.0.1:${port}${mountPath}/`));
 
 let timer;
 for (const dir of [...rootDirs.map(root => root + '/src'), 'apps/studio/public']) {

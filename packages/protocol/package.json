@@ -1,12 +1,12 @@
 {
-  "name": "@mermerai/protocol",
+  "name": "@murmerai/protocol",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
-    "@mermerai/core": "workspace:*",
-    "@mermerai/behaviors": "workspace:*",
-    "@mermerai/search": "workspace:*"
+    "@murmerai/core": "workspace:*",
+    "@murmerai/behaviors": "workspace:*",
+    "@murmerai/search": "workspace:*"
   }
 }

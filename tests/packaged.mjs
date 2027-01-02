@@ -6,7 +6,9 @@ import { initial } from '../packages/protocol/src/index.ts';
 // Exercise the *emitted* graph in an isolated JS runtime. A separate Playwright job
 // covers file navigation, the DOM, downloads and actual module-worker startup.
 const html = readFileSync('dist/Murmur-Studio.html', 'utf8');
-assert.doesNotMatch(html, /(?:href|src)="(?!data:)|url\("(?!data:)/);
+// Attribution is an optional outbound link, never an asset fetched on startup.
+const resources = html.replaceAll('href="https://www.openstreetmap.org/copyright"', '');
+assert.doesNotMatch(resources, /(?:href|src)="(?!data:)|url\("(?!data:)/);
 const inline = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
 const graph = new Map();
 const frames = [];

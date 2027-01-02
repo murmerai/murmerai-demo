@@ -1,0 +1,64 @@
+name: Deploy Murmur Studio
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.12.0'
+      - name: Verify and build the complete static site
+        run: npm run check
+      - name: Install isolated browser test tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui" --no-audit --no-fund --ignore-scripts playwright@1.56.1
+          if command -v google-chrome >/dev/null; then
+            google-chrome --version
+            echo "STUDIO_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            "$RUNNER_TEMP/ui/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+          fi
+      - name: Check the portable file at desktop and mobile widths
+        run: NODE_PATH="$RUNNER_TEMP/ui/node_modules" npm run smoke
+      - name: Check the site at the GitHub Pages project path
+        run: |
+          BASE_PATH=/murmerai-demo node scripts/dev.mjs &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --fail --retry 8 --retry-delay 1 --retry-connrefused http://127.0.0.1:4173/murmerai-demo/ -o /dev/null
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" STUDIO_URL=http://127.0.0.1:4173/murmerai-demo/ npm run smoke
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy verified site
+        id: deployment
+        uses: actions/deploy-pages@v4

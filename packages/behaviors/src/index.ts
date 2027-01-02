@@ -1,46 +1,59 @@
 import { distance, neighbors, search } from '../../search/src/index.ts';
-import { UNKNOWN, navigation, type Decision, type Perception, type Policy } from '../../core/src/index.ts';
+import { UNKNOWN, navigation, type Candidate, type Decision, type Perception, type Policy } from '../../core/src/index.ts';
 
-export type Strategy = 'swarm' | 'independent';
+export type Strategy = 'swarm' | 'independent' | 'coordinated';
 
-interface Candidate {
-  cell: number;
-  utility: number;
-}
-
-/** Score targets, not individual moves. Search handles the route separately. */
-function score(view: Perception, cell: number, cooperative: boolean): number {
+/** Preserve raw factors so the inspector can explain the exact decision. */
+function score(view: Perception, cell: number, cooperative: boolean): Candidate {
   const adjacent = neighbors(view, cell);
   const gain = adjacent.filter(next => view.known[next] === UNKNOWN).length;
   const travel = distance(view.width, view.at, cell);
-  let score = 2 * gain - 0.8 * travel;
+  let trail = 0;
+  let crowd = 0;
   if (cooperative) {
-    let repulsion = view.scent(cell);
-    for (const next of adjacent) repulsion += 0.5 * view.scent(next);
-    for (const other of view.occupied) {
-      repulsion += Math.max(0, 4 - distance(view.width, cell, other)) * 0.45;
-    }
-    score -= 3 * repulsion;
+    trail = view.scent(cell);
+    for (const next of adjacent) trail += 0.5 * view.scent(next);
+    for (const other of view.occupied) crowd += Math.max(0, 4 - distance(view.width, cell, other));
   }
-  return score;
+  const w = view.weights;
+  const utility = w.gain * gain - w.travel * travel - (w.trail * trail + w.crowd * crowd);
+  return { cell, gain, travel, trail, crowd, utility };
 }
 
 function choose(view: Perception, cooperative: boolean): Decision {
   const candidates: Candidate[] = [];
-  for (const cell of view.frontiers) {
-    if (!view.occupied.has(cell)) candidates.push({ cell, utility: score(view, cell, cooperative) });
-  }
-  // A row-major tie break would pull the whole swarm north on an empty grid.
   const rank = (cell: number) => Math.imul(cell ^ (view.id * 7919), 0x9e3779b1) >>> 0;
-  candidates.sort((a, b) => b.utility - a.utility || rank(a.cell) - rank(b.cell));
-  for (const { cell, utility } of candidates) {
-    const route = search(navigation(view, cell), view.planner);
-    if (route.cost !== null) return { goal: cell, route, utility };
+  const prioritize = (a: number, b: number) =>
+    distance(view.width, view.at, a) - distance(view.width, view.at, b) || rank(a) - rank(b);
+  const destinations = view.carrying && view.base !== null
+    ? [view.base, ...neighbors(view, view.base)].sort(prioritize)
+    : [...view.contacts].sort(prioritize);
+  for (const goal of destinations) {
+    if (view.occupied.has(goal) || view.at === goal || view.known[goal] === UNKNOWN) continue;
+    const route = search(navigation(view, goal), view.planner);
+    if (route.cost !== null) {
+      return { goal, route, utility: null, purpose: view.carrying ? 'return' : 'collect' };
+    }
   }
-  return { goal: null, utility: null, route: { path: [], cost: null, expanded: [] } };
+  for (const cell of view.frontiers) {
+    if (!view.occupied.has(cell)) candidates.push(score(view, cell, cooperative));
+  }
+  candidates.sort((a, b) => b.utility - a.utility || rank(a.cell) - rank(b.cell));
+  for (const candidate of candidates) {
+    const route = search(navigation(view, candidate.cell), view.planner);
+    if (route.cost !== null) {
+      const shown = candidates.slice(0, 4);
+      if (!shown.includes(candidate)) shown.push(candidate);
+      return { goal: candidate.cell, route, utility: candidate.utility, purpose: 'explore', candidates: shown };
+    }
+    candidate.blocked = true;
+  }
+  return { goal: null, utility: null, purpose: 'wait', candidates: candidates.slice(0, 4),
+    route: { path: [], cost: null, expanded: [] } };
 }
 
 export const policies: Record<Strategy, Policy> = {
+  coordinated: { id: 'coordinated', decide: view => choose(view, true) },
   swarm: { id: 'swarm', decide: view => choose(view, true) },
   independent: { id: 'independent', decide: view => choose(view, false) },
 };

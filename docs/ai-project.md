@@ -1,12 +1,14 @@
 # AIE111 · Cooperative exploration with heuristic search
 
+This brief describes the reproducible **Course demo** and its locate-only comparison. The default **Rescue** mode extends the mission with passenger transport, local radio and operator interventions. See the [rescue state model and communication rules](rescue-studio.md#agent-and-mission-model).
+
 ## Problem and research question
 
 In a damaged district, a search team has limited time to locate people in accessible streets. A complete map and the survivors' positions are unavailable to the robots. Several robots may waste time searching the same streets.
 
 Murmur studies whether short-lived traces of movement and avoidance of local crowds improve discovery within a fixed time budget. A central simulator enforces the rules of the environment. Each agent chooses its own destination.
 
-The simulation models detecting people. It makes no claims about rescue transport, sensor accuracy in rubble or suitability for deployment.
+This survey measures detection only. Rescue mode also simulates transport. Neither mode makes claims about sensor accuracy in rubble or suitability for deployment.
 
 ## Intelligent agent design
 
@@ -39,7 +41,7 @@ The task is partially observable, sequential, discrete and cooperative. Occupanc
 | Goal test | Every survivor has been detected | The current cell equals the selected frontier |
 | Cost | Count all successful moves and elapsed ticks separately | Each edge costs 1. A path with $k$ edges costs $k$ |
 
-Reaching a frontier completes a navigation subproblem. The mission continues until all survivors are located, the team goes offline or 500 ticks elapse. A robot with no reachable frontier waits. There is no guarantee that this local policy will solve every map.
+Reaching a frontier completes a navigation subproblem. The original course preset continues until all survivors are located, the team goes offline or the 500-tick teaching budget is reached. A budget pause can be resumed. New live missions start without a limit. A robot with no reachable frontier waits. There is no guarantee that this local policy will solve every map.
 
 ### Frontier utility
 

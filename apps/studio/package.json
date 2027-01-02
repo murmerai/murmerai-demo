@@ -1,13 +1,13 @@
 {
-  "name": "@mermerai/studio",
+  "name": "@murmerai/studio",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
-    "@mermerai/protocol": "workspace:*",
-    "@mermerai/core": "workspace:*",
-    "@mermerai/behaviors": "workspace:*",
-    "@mermerai/scenarios": "workspace:*"
+    "@murmerai/protocol": "workspace:*",
+    "@murmerai/core": "workspace:*",
+    "@murmerai/behaviors": "workspace:*",
+    "@murmerai/scenarios": "workspace:*"
   }
 }

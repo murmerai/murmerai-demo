@@ -1,139 +1,199 @@
 import { distance, inside, neighbors, search } from '../../search/src/index.ts';
 import {
-  defaults, OPEN, WALL, type Decision, type Metrics, type Perception, type Phase,
-  type Policy, type Robot, type Rules, type Scenario, type Snapshot,
+  defaults, OPEN, WALL, type Decision, type Edit, type Metrics, type Perception, type Phase,
+  type Policy, type Rules, type Scenario, type Snapshot,
 } from './model.ts';
-import { createMemory, navigation, observe, sense, type Memory } from './perception.ts';
+import { createMemory, learnTerrain, navigation, observe, sense, type Memory } from './perception.ts';
 import { randomFrom, shuffle } from './random.ts';
+import { intervention } from './dispatch.ts';
+import { Incident, type Responder } from './incident.ts';
+import { clinic, markLane, reachable, validate, validateRules } from './world.ts';
+import { Traffic, type Intent } from './traffic.ts';
 
-interface Unit {
-  robot: Robot;
+interface Unit extends Responder {
   memory: Memory;
-  visible: number[];
   decision: Decision | null;
 }
 
-function validate(world: Scenario, rules: Rules): number {
-  const { width, height, terrain, starts, targets } = world;
-  if (![width, height].every(n => Number.isInteger(n) && n > 0) ||
-      width * height !== terrain.length || terrain.some(c => c !== OPEN && c !== WALL)) {
-    throw new RangeError('Expected a rectangular grid of open cells and walls');
-  }
-  if (!Number.isInteger(rules.radius) || rules.radius < 1 || rules.radius > 16 ||
-      !Number.isInteger(rules.limit) || rules.limit < 1 ||
-      !(rules.decay >= 0 && rules.decay <= 1) || !['astar', 'bfs'].includes(rules.planner)) {
-    throw new RangeError('Invalid sensor, tick limit, evaporation rate or planner');
-  }
-  for (const cells of [starts, targets]) {
-    if (!cells.length || new Set(cells).size !== cells.length ||
-        cells.some(cell => !inside(world, cell) || terrain[cell] !== OPEN)) {
-      throw new RangeError('Place distinct agents and distinct targets on open cells');
-    }
-  }
-
-  // Count the union of all starting components. Sealed rooms cannot dilute coverage.
-  const reachable = new Set(starts);
-  for (const cell of reachable) {
-    for (const next of neighbors(world, cell)) {
-      if (terrain[next] === OPEN) reachable.add(next);
-    }
-  }
-  if (targets.some(t => !reachable.has(t))) throw new RangeError('Unreachable survivor');
-  return reachable.size;
-}
-
-/** Fixed-tick simulator. A clock, input devices and rendering are deliberately absent. */
+/** Fixed-tick simulation. No clock, drawing or input handlers. */
 export class Simulation {
   readonly #world: Scenario;
   readonly #policy: Policy;
-  readonly #rules: Rules;
-  readonly #units: Unit[];
+  #rules: Rules;
+  readonly #units: Unit[] = [];
   readonly #metrics: Metrics;
   readonly #surveyed: Uint8Array;
   readonly #footprints: Uint8Array;
   readonly #signal: Float32Array;
-  readonly #targets: Set<number>;
-  readonly #found = new Set<number>();
+  readonly #incident: Incident;
+  readonly #traffic = new Traffic();
   readonly #occupied = new Set<number>();
+  readonly #reserved = new Set<number>();
 
   constructor(world: Scenario, policy: Policy, rules: Rules = defaults) {
     this.#world = structuredClone(world);
     this.#policy = policy;
-    this.#rules = { ...rules };
+    this.#rules = structuredClone(rules);
     const accessible = validate(world, rules);
-    this.#targets = new Set(world.targets);
     this.#metrics = {
-      tick: 0, active: world.starts.length, found: 0, total: world.targets.length,
-      covered: 0, accessible, moves: 0, revisits: 0, conflicts: 0,
+      tick: 0, active: 0, found: 0, total: world.targets.length, safe: 0, carried: 0, messages: 0,
+      covered: 0, accessible, moves: 0, revisits: 0, conflicts: 0, waits: 0, yields: 0, cycles: 0, reroutes: 0,
     };
     const size = world.terrain.length;
     this.#surveyed = new Uint8Array(size);
     this.#footprints = new Uint8Array(size);
     this.#signal = new Float32Array(size);
-    this.#units = world.starts.map((at, id) => {
-      this.#footprints[at] = 1;
-      this.#signal[at] = 1;
-      return {
-        robot: { id, at, last: at, active: true, moves: 0, trail: [at] },
-        memory: createMemory(size), visible: [], decision: null,
-      };
-    });
+    this.#incident = new Incident(world.targets, this.#metrics, rules.objective === 'rescue' ? clinic(world) : null);
+    for (const start of world.starts) this.#deploy(start);
     this.#observeAndPlan();
+  }
+
+  #deploy(at: number): void {
+    const memory = createMemory(this.#signal.length);
+    const base = this.#incident.base;
+    if (base !== null) markLane(this.#world, memory, at, base);
+    this.#footprints[at] = 1;
+    this.#signal[at] = 1;
+    this.#metrics.active++;
+    this.#units.push({
+      robot: { id: this.#units.length, at, last: at, active: true, moves: 0, trail: [at], cargo: null,
+        service: null, assignment: null },
+      memory, visible: [], decision: null, reports: new Map(),
+    });
   }
 
   get metrics(): Metrics { return { ...this.#metrics }; }
 
   get phase(): Phase {
     const m = this.#metrics;
-    if (m.found === m.total) return 'located';
+    if (this.#incident.base === null && m.found === m.total) return 'located';
+    if (m.safe === m.total) return 'evacuated';
     if (m.active === 0) return 'offline';
-    return m.tick >= this.#rules.limit ? 'timeout' : 'searching';
+    return this.#rules.limit && m.tick >= this.#rules.limit ? 'timeout' : 'searching';
   }
 
-  #view({ robot, memory, visible }: Unit): Perception {
+  #view({ robot, memory, visible, reports }: Unit): Perception {
     const { tick } = this.#metrics;
-    const { decay, planner } = this.#rules;
+    const { decay, planner, weights } = this.#rules;
     const occupied = new Set(visible.filter(c => c !== robot.at && this.#occupied.has(c)));
+    const base = this.#incident.base;
     return {
       width: this.#world.width, height: this.#world.height, id: robot.id, at: robot.at,
-      known: memory.known, frontiers: memory.frontiers, occupied, visible, planner,
-      // Estimate stale signals locally. A robot cannot query a remote cell in the world.
+      known: memory.known, frontiers: memory.frontiers, occupied, visible, planner, weights,
+      carrying: robot.cargo !== null, base,
+      contacts: base === null ? [] : [...reports]
+        .filter(([cell, report]) => report.present && (!this.#reserved.has(cell) || cell === robot.assignment))
+        .map(([cell]) => cell),
       scent: cell => memory.signal[cell] * (1 - decay) ** (tick - memory.observedAt[cell]),
     };
   }
 
   #observeAndPlan(): void {
     const world = this.#world;
-    const metrics = this.#metrics;
+    const m = this.#metrics;
     this.#occupied.clear();
     for (const unit of this.#units) {
       if (unit.robot.active) this.#occupied.add(unit.robot.at);
-    }
-    for (const unit of this.#units) {
-      unit.decision = null;
-      if (!unit.robot.active) {
-        unit.visible = [];
-        continue;
-      }
+      else { unit.visible = []; unit.decision = null; continue; }
       unit.visible = sense(world, unit.robot.at, this.#rules.radius);
-      observe(world, unit.memory, unit.visible, this.#signal, metrics.tick);
+      observe(world, unit.memory, unit.visible, this.#signal, m.tick);
       for (const cell of unit.visible) {
         if (!this.#surveyed[cell] && world.terrain[cell] === OPEN) {
           this.#surveyed[cell] = 1;
-          metrics.covered++;
+          m.covered++;
         }
-        if (this.#targets.has(cell)) this.#found.add(cell);
       }
     }
-    metrics.found = this.#found.size;
-    if (this.phase === 'searching') {
-      for (const unit of this.#units) {
-        if (unit.robot.active) unit.decision = this.#policy.decide(this.#view(unit));
+    const radio = this.#policy.id === 'swarm' || this.#policy.id === 'coordinated' ? this.#rules.radio : 0;
+    this.#incident.process(world, this.#units, radio, this.#rules.handling);
+    this.#reserved.clear();
+    for (const { robot } of this.#units) {
+      if (robot.assignment !== null) this.#reserved.add(robot.assignment);
+    }
+    const running = this.phase === 'searching';
+    for (const unit of this.#units) {
+      if (!running || !unit.robot.active) { unit.decision = null; continue; }
+      const view = this.#view(unit);
+      unit.decision = intervention(unit.robot, world, unit.memory, view) ?? this.#policy.decide(view);
+      if (unit.robot.service) continue;
+      const base = this.#incident.base;
+      if (base !== null && unit.robot.cargo !== null && unit.decision?.purpose !== 'return' &&
+          (unit.robot.trail.slice(-6).filter(c => c === unit.robot.at).length >= 3 || m.tick % 16 === 0)) {
+        // Request a replacement egress lane when the original is obstructed.
+        markLane(world, unit.memory, unit.robot.at, base, this.#occupied);
+        unit.decision = this.#policy.decide(this.#view(unit));
       }
+    }
+    if (!running) this.#traffic.reset();
+    else if (this.#policy.id === 'coordinated') this.#coordinate();
+    else if (this.#incident.base !== null) this.#relieveCongestion();
+  }
+
+  #coordinate(): void {
+    const intents: Intent[] = [];
+    const prior = new Map(this.#traffic.plans);
+    for (const unit of this.#units) {
+      const { robot, memory, decision } = unit;
+      if (!decision) continue;
+      const tail = robot.trail.slice(-6);
+      const looping = !robot.service && tail.length === 6 && new Set(tail).size <= 3 &&
+        tail.filter(c => c === robot.at).length >= 3;
+      let route = decision.route.path;
+      // Separate a blocked task from a missing task. Advertise the desired
+      // lane without treating a moving neighbor as a permanent wall.
+      if (!robot.service && (!route.length || looping || (robot.cargo !== null && decision.purpose !== 'return'))) {
+        const view = { ...this.#view(unit), occupied: new Set<number>() };
+        const desired = robot.assignment === null ? this.#policy.decide(view)
+          : intervention(robot, this.#world, memory, view);
+        if (desired?.route.path.length) route = desired.route.path;
+      }
+      const urgency = robot.cargo !== null ? 12 : robot.assignment !== null ? 8 :
+        decision.purpose === 'collect' ? 5 : route.length ? 1 : 0;
+      intents.push({ id: robot.id, at: robot.at, route, urgency, looping, fixed: !!robot.service,
+        open: cell => memory.known[cell] === OPEN });
+    }
+    this.#traffic.plan(this.#world, intents, this.#metrics.tick);
+    for (const plan of this.#traffic.plans.values()) {
+      const { id, mode, peer, conflict, cycle, looping } = plan;
+      const prev = prior.get(id);
+      const position = this.#units[id].robot.at;
+      if (cycle && !prev?.cycle) this.#incident.record('traffic', 'Wait cycle detected', position, id);
+      if (looping && !prev?.looping) this.#incident.record('traffic', 'Repeated movement detected', position, id);
+      if (mode === prev?.mode && peer === prev.peer) continue;
+      if (mode === 'clear' && (!prev || prev.mode === 'clear')) continue;
+      const detail = {
+        clear: 'Lane released', wait: 'Waiting for reserved space', hold: 'Holding passing point',
+        blocked: 'No progress in five-tick plan', yield: 'Giving way', detour: 'Adjusted reservation',
+      }[mode];
+      this.#incident.record('traffic', detail, conflict ?? position, id, peer);
     }
   }
 
-  /** All intents are computed before commit. Occupied cells cannot be entered this tick. */
+  /** Idle responders move aside when they obstruct a carrier. */
+  #relieveCongestion(): void {
+    for (const unit of this.#units) {
+      if (!unit.robot.active || unit.robot.service || unit.robot.assignment !== null) continue;
+      const { robot } = unit;
+      const looping = robot.trail.slice(-8).filter(cell => cell === robot.at).length >= 3;
+      if (unit.decision?.route.path.length && (!looping || robot.cargo !== null)) continue;
+      const view = this.#view(unit);
+      if (!view.occupied.size) continue;
+      // Two idle neighbors are not a traffic jam. Stay parked until there
+      // is nearby work, a blocked frontier or an approaching passenger.
+      if (unit.decision?.purpose === 'wait' && !view.contacts.length && !view.frontiers.size &&
+          !this.#units.some(other => view.occupied.has(other.robot.at) && other.robot.active &&
+            (other.robot.cargo !== null || other.robot.assignment !== null ||
+              other.decision?.purpose === 'collect' || other.decision?.purpose === 'explore'))) continue;
+      const free = neighbors(view, view.at).filter(cell => view.known[cell] === OPEN && !view.occupied.has(cell));
+      if (free.length === 0) continue;
+      const alternatives = free.filter(c => c !== robot.last && c !== unit.decision?.route.path[1]);
+      const exits = alternatives.length ? alternatives : free;
+      const goal = exits[(unit.robot.id + this.#metrics.tick) % exits.length];
+      const route = search(navigation(view, goal), view.planner);
+      unit.decision = { purpose: 'yield', goal, route, utility: null };
+    }
+  }
+
   step(): void {
     if (this.phase !== 'searching') return;
     const metrics = this.#metrics;
@@ -142,10 +202,19 @@ export class Simulation {
       const unit = this.#units[(i + metrics.tick) % this.#units.length];
       const { robot, decision } = unit;
       robot.last = robot.at;
-      const next = decision?.route.path[1];
+      const plan = this.#traffic.plans.get(robot.id);
+      const next = plan?.path[1] ?? decision?.route.path[1];
+      if (plan) {
+        if (plan.cycle) metrics.cycles++;
+        if (plan.mode === 'yield') metrics.yields++;
+        if (plan.mode === 'detour') metrics.reroutes++;
+        if (plan.mode === 'wait' || plan.mode === 'hold' || plan.mode === 'blocked') metrics.waits++;
+        if (next === robot.at) continue;
+      }
       if (!robot.active || next === undefined) continue;
       if (!inside(this.#world, next) || distance(this.#world.width, robot.at, next) !== 1 ||
-          unit.memory.known[next] !== OPEN || this.#occupied.has(next) || accepted.has(next)) {
+          unit.memory.known[next] !== OPEN || this.#world.terrain[next] !== OPEN ||
+          this.#occupied.has(next) || accepted.has(next)) {
         metrics.conflicts++;
         continue;
       }
@@ -163,8 +232,15 @@ export class Simulation {
       this.#footprints[cell] = 1;
       this.#signal[cell] = Math.min(3, this.#signal[cell] + 1);
     }
+    this.#traffic.advance();
     metrics.tick++;
     this.#observeAndPlan();
+  }
+
+  #remove(unit: Unit): void {
+    unit.robot.active = false;
+    this.#metrics.active--;
+    this.#incident.detach(unit.robot, this.#units);
   }
 
   disable(ratio: number): void {
@@ -173,25 +249,135 @@ export class Simulation {
     const active = this.#units.filter(unit => unit.robot.active);
     const rng = randomFrom(this.#world.seed ^ this.#metrics.tick ^ active.length);
     const count = Math.ceil(active.length * ratio);
-    for (const unit of shuffle(active, rng).slice(0, count)) unit.robot.active = false;
-    this.#metrics.active -= count;
+    for (const unit of shuffle(active, rng).slice(0, count)) this.#remove(unit);
+    this.#traffic.reset();
     this.#observeAndPlan();
   }
 
-  /** Observer-only data. The UI receives no coordinates for undiscovered targets. */
+  #dispatch(id: number, cell: number | null): void {
+    const unit = this.#units[id];
+    const incident = this.#incident;
+    if (incident.base === null) throw new RangeError('Dispatch requires rescue mode');
+    if (!unit?.robot.active || unit.robot.cargo !== null) throw new RangeError('Select an available responder');
+    if (cell === null || unit.robot.assignment === cell) {
+      if (unit.robot.assignment === null) throw new RangeError('This responder has no assignment');
+      incident.record('dispatch', 'Pickup released', unit.robot.assignment, id);
+      unit.robot.assignment = null;
+      return;
+    }
+    if (!incident.pending.includes(cell)) throw new RangeError('Select an amber survivor awaiting pickup');
+    for (const { robot } of this.#units) {
+      if (robot.assignment === cell) robot.assignment = null;
+    }
+    unit.robot.assignment = cell;
+    unit.reports.set(cell, { tick: this.#metrics.tick, present: true });
+    markLane(this.#world, unit.memory, unit.robot.at, cell);
+    incident.record('dispatch', 'Priority pickup assigned', cell, id);
+  }
+
+  #roads(cells: number[], value: number): void {
+    const { terrain } = this.#world;
+    const incident = this.#incident;
+    if (!cells.length || cells.some(c => !inside(this.#world, c))) throw new RangeError('Paint inside the map');
+    const changed = [...new Set(cells)].filter(c => terrain[c] !== value);
+    if (!changed.length) throw new RangeError('That cell has not changed');
+    const ground = new Set(incident.ground);
+    const geo = this.#world.geography;
+    if (geo && changed.some(c => geo.surface[c] >= 2)) {
+      throw new RangeError('Stay within the imported boundary and street network');
+    }
+    if (changed.some(c => this.#occupied.has(c) || incident.base === c || ground.has(c))) {
+      throw new RangeError('Keep occupied streets and the clinic open');
+    }
+    const starts = [...this.#occupied];
+    const previous = terrain[changed[0]];
+    for (const c of changed) terrain[c] = value;
+    const area = reachable(this.#world, incident.base === null ? starts : [incident.base]);
+    if (!starts.length || [...starts, ...ground].some(c => !area.has(c))) {
+      for (const c of changed) terrain[c] = previous;
+      throw new RangeError('Leave a route to every team and survivor');
+    }
+    for (const c of changed) {
+      this.#surveyed[c] = 0;
+      this.#signal[c] = 0;
+    }
+    this.#metrics.accessible = area.size;
+    this.#metrics.covered = 0;
+    for (const i of area) this.#metrics.covered += this.#surveyed[i];
+    for (const { memory, robot } of this.#units) {
+      learnTerrain(this.#world, memory, changed.filter(c => memory.known[c]));
+      if (robot.active && incident.base !== null) markLane(this.#world, memory, robot.at, incident.base);
+    }
+    const suffix = changed.length > 1 ? ' · ' + changed.length + ' cells' : '';
+    incident.record('edit', (value === WALL ? 'Road blocked' : 'Road reopened') + suffix, changed[0]);
+  }
+
+  /** Operator commands take effect at a tick boundary. Invalid edits are rejected before commit. */
+  edit(edit: Edit): void {
+    const world = this.#world;
+    const incident = this.#incident;
+    if (edit.kind === 'half') return this.disable(0.5);
+    if (edit.kind === 'tune') {
+      const rules = structuredClone({ ...this.#rules, ...edit.rules });
+      if (rules.objective !== this.#rules.objective) throw new RangeError('Start a new mission to change the objective');
+      validateRules(rules);
+      this.#rules = rules;
+      incident.record('edit', 'Live settings updated', -1);
+    } else if (edit.kind === 'dispatch') {
+      this.#dispatch(edit.id, edit.cell);
+    } else if (edit.kind === 'paint') {
+      this.#roads(edit.cells, edit.tool === 'wall' ? WALL : OPEN);
+    } else if (edit.kind === 'disable') {
+      const unit = this.#units[edit.id];
+      if (!unit?.robot.active) throw new RangeError('Choose an active responder');
+      this.#remove(unit);
+    } else {
+      const { cell, kind } = edit;
+      if (!inside(world, cell)) throw new RangeError('Select a location within the map');
+      if (kind === 'wall' || kind === 'clear') {
+        this.#roads([cell], kind === 'wall' ? WALL : OPEN);
+      } else {
+        if (world.terrain[cell] !== OPEN) throw new RangeError('Choose an open cell');
+        const sources = incident.base !== null ? [incident.base] : [...this.#occupied];
+        if (sources.length && !reachable(world, sources).has(cell)) throw new RangeError('Choose a connected street');
+        if (kind === 'person') {
+          if (incident.ground.includes(cell) || cell === incident.base) throw new RangeError('Choose a vacant street');
+          incident.report(cell, this.#units);
+        } else if (kind === 'agent') {
+          if (this.#units.length >= 200 || this.#occupied.has(cell)) throw new RangeError('Choose a vacant street. Maximum 200 units');
+          this.#deploy(cell);
+          incident.record('edit', 'Reinforcement deployed', cell, this.#units.length - 1);
+        } else {
+          if (incident.base === null) throw new RangeError('Clinic placement requires rescue mode');
+          incident.base = cell;
+          incident.record('edit', 'Clinic relocated', cell);
+        }
+      }
+      if (incident.base !== null && kind === 'base') {
+        for (const { robot, memory } of this.#units) {
+          if (robot.active) markLane(world, memory, robot.at, incident.base);
+        }
+      }
+    }
+    this.#traffic.reset();
+    this.#observeAndPlan();
+  }
+
   snapshot(id = 0): Snapshot {
     const { name, seed, width, height, terrain } = this.#world;
     const unit = this.#units[id];
     if (!unit) throw new RangeError('Unknown robot');
     const { memory, decision, visible } = unit;
     const goal = decision?.goal;
-    const problem = goal == null ? null : navigation(this.#view(unit), goal);
+    const view = this.#view(unit);
+    const problem = goal == null ? null : navigation(view, goal);
     return structuredClone({
-      name, seed, width, height, terrain, phase: this.phase, metrics: this.metrics,
-      surveyed: this.#surveyed, signal: this.#signal, located: [...this.#found],
-      robots: this.#units.map(unit => unit.robot),
+      name, seed, width, height, terrain, geography: this.#world.geography, phase: this.phase, metrics: this.metrics,
+      surveyed: this.#surveyed, signal: this.#signal, located: this.#incident.pending,
+      base: this.#incident.base, events: this.#incident.events, links: this.#incident.links, rules: this.#rules,
+      robots: this.#units.map(unit => unit.robot), traffic: [...this.#traffic.plans.values()],
       focus: {
-        id, known: memory.known, visible, frontiers: [...memory.frontiers], decision,
+        id, known: memory.known, visible, contacts: [...view.contacts], frontiers: [...memory.frontiers], decision,
         comparison: problem ? { astar: search(problem, 'astar'), bfs: search(problem, 'bfs') } : null,
       },
     });
