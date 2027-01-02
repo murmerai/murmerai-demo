@@ -11,6 +11,8 @@ The default case opens at tick 24 with 16 robots on Harbor District, seed 111. E
 | **Present** | Opens six interactive teaching scenes in separate missions. The current timeline stays intact. |
 | **Why this move?** | Shows the selected agent’s decision and weighted alternatives when exploring. |
 | **Trace search** | Compares A* and BFS for one start and goal on the same private graph. |
+| **Follow** | Press C to center the camera on the selected unit. Pan or fit the world to leave tracking. Zoom in to see vehicle markings and a sensor-clipped lamp. |
+| **Dispatch** | Select an empty unit, then choose an amber pickup. The operator supplies a route to that reported location. Assign it again or use the inspector to release it. |
 | **Worlds** | Starts a fresh mission. Choose a terrain, upload a map, set the number of survivors and agents, or switch to a locate-only survey. |
 | **Live controls** | Changes the planner, range, evaporation, weights or time budget at the current tick. |
 | **Block** and **Clear** | Paint a closure or reopen a road. Use 2D when editing narrow streets. |
@@ -22,6 +24,12 @@ The default case opens at tick 24 with 16 robots on Harbor District, seed 111. E
 | **Save map** | Saves current streets, walls and clinic to JSON. Loading it creates a fresh deployment. |
 
 Use Inspect to drag the camera. Shift-drag or select Rotate to orbit the 3D view. Use the zoom buttons and Fit world to return to the full district. The 3D renderer projects extruded terrain with an orthographic camera. Navigation stays on a ground grid with four neighbors. Building heights are schematic.
+
+## Street Rescue drill
+
+Choose **Worlds → Street Rescue** with the default sensor range. At 1× the selected fifth responder reaches a pickup at tick 3, boards for five ticks, and starts the clinic handoff at tick 36. With no edits the swarm completes all eight deliveries at tick 146. **Handling** applies to new transfers. Other presets default to zero handling time.
+
+The worker advances five decisions per second at 1×. The renderer follows the display clock and smooths confirmed moves, with a small buffer for timing jitter. The inspector reports committed state. Pause, step and replay show exact cells. Choose **Live controls → Motion** to follow system preferences, force continuous motion or use discrete steps. On the radio layer moving pulses represent report changes. Very dense views draw links only for the selected unit.
 
 ## Why a mission stops
 
@@ -57,13 +65,19 @@ The radio is simulated in a single worker. Range ignores buildings. No physical 
 
 ## World adapters
 
-Select **Worlds**, then **Import a world**. Files are parsed locally. Use a small district rather than a whole city. The resolution controls the longer map axis. The preview marks walls in slate, disconnected streets in red, survivor pins in amber and a specified clinic in blue.
+Select **Worlds**, then **Import a world**. Files are parsed locally. A country outline often contains no streets. Check the line and street-cell counts in the preview. Choose **Area boundary** to disambiguate untagged polygons. The map clips travel to the interior and preserves holes.
+
+1. For offline use, add a second GeoJSON, KML or OSM file under **Add a street layer**. Use a small area with the same coordinate system. A local network can also be embedded in the original GeoJSON.
+2. Alternatively, click the preview or enter the WGS84 latitude and longitude. Choose a 500 m to 4 km square. **Zoom locally** uses your file. **Get OSM streets** sends the chosen bounding box and road query to the public Overpass API. This optional request needs internet access and can fail or be rate-limited. [© OpenStreetMap contributors, ODbL](https://www.openstreetmap.org/copyright).
+3. Pick **Streets only** to constrain movement or **Open terrain** to retain roads as a visual overlay. Check intersections at 160 cells. A one-cell width preserves more separation between nearby streets. Wider streets allow passing. **Save map** retains the raster and street classification.
+
+The resolution controls the longer map axis. The preview marks walls in slate, disconnected streets in red, survivor pins in amber and a specified clinic in blue.
 
 | Input | Interpretation |
 | --- | --- |
 | Google My Maps KML | Export an uncompressed KML with the geometry included. Use polygons for obstacles, lines for roads and points for survivors. A link, a network-only KML or a compressed KMZ must first be converted to a local drawing. |
-| GeoJSON | Polygon rings, line strings, points and their multi-geometry variants. Coordinates use longitude then latitude. |
-| OSM XML | Local building ways and highway ways with included nodes. Large extracts, multipolygon relations and tile servers are beyond this adapter. |
+| GeoJSON | Boundaries, tagged obstacles, road lines, points and multi-geometry variants. Coordinates use longitude then latitude. |
+| OSM XML and Overpass JSON | Local building ways and highway ways with included nodes. Large extracts, multipolygon relations and tile servers are beyond this adapter. |
 | PNG, JPEG, WebP | Image luminance becomes a binary obstacle mask. Check the preview, adjust the threshold or invert the mask. Use a high-contrast floor plan for best results. |
 | Murmur JSON | A rectangular grid with a name, width, height and row-major cells. Street is 1 and wall is 2. Optional starts, targets and base use zero-based cell indices. |
 

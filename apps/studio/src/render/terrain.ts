@@ -50,7 +50,7 @@ export function streets(ctx: Context, frame: Snapshot, layer: Layer, u: number, 
   }
   if (spatial) return;
   for (let i = 0; i < map.length; i++) {
-    if (map[i] !== WALL) continue;
+    if (map[i] !== WALL || (frame.geography?.surface[i] ?? 0) >= 2) continue;
     const x = i % width, y = Math.floor(i / width);
     ctx.save();
     ctx.translate(x * u, y * u);
@@ -59,6 +59,24 @@ export function streets(ctx: Context, frame: Snapshot, layer: Layer, u: number, 
       map[i + width] !== WALL, x === 0 || map[i - 1] !== WALL,
     ], i * 17 % 103);
     ctx.restore();
+  }
+}
+
+/** Imported streets stay visible beneath coverage, including in open travel mode.
+ * Outside land and off-network areas are impassable, with zero building height. */
+function geography(ctx: Context, frame: Snapshot, layer: Layer, u: number): void {
+  const { width, geography: geo, focus } = frame;
+  if (!geo) return;
+  const surface = geo.surface;
+  const colors = ['', '#5a9ec985', '#050d14', '#15262c'];
+  const hidden = (i: number) => layer === 'private' && !focus.known[i];
+  for (let i = 0; i < surface.length;) {
+    const value = surface[i];
+    if (value === 0 || hidden(i)) { i++; continue; }
+    const start = i++;
+    while (i % width && surface[i] === value && !hidden(i)) i++;
+    ctx.fillStyle = colors[value];
+    ctx.fillRect(start % width * u, Math.floor(start / width) * u, (i - start) * u + 0.35, u + 0.35);
   }
 }
 
@@ -75,6 +93,7 @@ export function coverage(ctx: Context, frame: Snapshot, layer: Layer, u: number)
       ctx.fillRect(i % width * u, Math.floor(i / width) * u, u, u);
     }
     ctx.globalAlpha = 1;
+    geography(ctx, frame, layer, u);
     return;
   }
   const scanned = layer === 'private' ? focus.known : surveyed;
@@ -85,6 +104,7 @@ export function coverage(ctx: Context, frame: Snapshot, layer: Layer, u: number)
     while (i % width && scanned[i] === 1) i++;
     ctx.fillRect(first % width * u, Math.floor(first / width) * u, (i - first) * u + 0.4, u + 0.4);
   }
+  geography(ctx, frame, layer, u);
   ctx.fillStyle = '#1c645e';
   for (const i of focus.visible) {
     if (scanned[i] === 1) ctx.fillRect(i % width * u, Math.floor(i / width) * u, u, u);

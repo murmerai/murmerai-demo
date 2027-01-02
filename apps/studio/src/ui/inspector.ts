@@ -59,6 +59,8 @@ export function updatePanels(frame: Snapshot, config: Config, playing: boolean, 
   element('finish').textContent = notice[frame.phase];
   element('world-name').textContent = frame.name;
   element('mode').textContent = frame.base === null ? 'Search only' : 'Search & rescue';
+  element('street-key').hidden = !frame.geography?.lines;
+  element('osm-credit').hidden = !frame.geography?.osm;
   element('size').textContent = frame.width + ' × ' + frame.height;
   element('active').textContent = m.active + ' / ' + frame.robots.length;
   element('safe').textContent = m.safe + ' / ' + m.total;

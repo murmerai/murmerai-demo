@@ -2,11 +2,12 @@ import type { Blueprint, Snapshot } from '../../../../packages/core/src/index.ts
 import { connectedCells, deploy, district, landscape, streetDrill, type Landscape } from '../../../../packages/scenarios/src/index.ts';
 import type { Config } from '../../../../packages/protocol/src/index.ts';
 import { openWorld } from '../world/import.ts';
+import { streetLayers } from './layers.ts';
 import { button, element, input, select } from './format.ts';
 
 export function saveWorld(frame: Snapshot): void {
   const { name, terrain, base, width, height } = frame;
-  const map: Blueprint = { name, width, height, cells: [...terrain], base: base ?? undefined };
+  const map: Blueprint = { name, width, height, geography: frame.geography, cells: [...terrain], base: base ?? undefined };
   const anchor = document.createElement('a');
   anchor.download = 'murmur-world-' + frame.seed + '.json';
   anchor.href = URL.createObjectURL(new Blob([JSON.stringify(map)], { type: 'application/json' }));
@@ -23,7 +24,8 @@ function preview(map: Blueprint): void {
   const pins = new Set(map.targets);
   map.cells.forEach((c, i) => {
     ctx.fillStyle = i === map.base ? '#89b3ff' : pins.has(i) ? '#ffb84d' :
-      c === 2 ? '#42596c' : connected.has(i) ? '#0a2028' : '#733c4b';
+      (map.geography?.surface[i] ?? 0) >= 2 ? '#14222e' : c === 2 ? '#42596c' :
+      !connected.has(i) ? '#733c4b' : map.geography?.surface[i] === 1 ? '#6ee9ce' : '#0a2028';
     ctx.fillRect(i % map.width * 4, Math.floor(i / map.width) * 4, 4, 4);
   });
   element('map-note').textContent = map.name + ' · ' + map.width + ' × ' + map.height + ' · ' +
@@ -36,6 +38,7 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
   let reader: Awaited<ReturnType<typeof openWorld>> | undefined;
   let choice = 'district';
   let selection = 0;
+  const layers = streetLayers(refresh);
 
   function reject(error: unknown): void {
     element('map-note').textContent = error instanceof Error ? error.message : 'Unable to load this map';
@@ -44,14 +47,18 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
 
   function refresh(): Config | undefined {
     const kind = select('landscape').value;
+    if (kind !== 'custom') layers.cancel();
+    if (layers.busy()) return;
     element('importer').hidden = kind !== 'custom';
     const seed = input('seed').valueAsNumber;
     input('total').readOnly = input('count').readOnly = false;
     try {
-      const raw = kind === 'drill' ? streetDrill() : kind === 'custom' ? reader?.({
-        threshold: input('threshold').valueAsNumber, size: Number(select('resolution').value),
-        invert: input('invert').checked, roads: input('roads').checked,
-      }) : kind === 'district' ? undefined : landscape(kind as Landscape, seed);
+      const vector = kind === 'custom' && reader?.kind === 'vector';
+      element('vector-options').hidden = !vector;
+      element('preview').classList.toggle('pick', vector);
+      input('threshold').disabled = input('invert').disabled = vector;
+      const raw = kind === 'drill' ? streetDrill() : kind === 'custom' ? reader && layers.read(reader)
+        : kind === 'district' ? undefined : landscape(kind as Landscape, seed);
       if (kind === 'custom' && !raw) {
         element('preview').hidden = true;
         throw new Error('Choose a map file to preview it locally');
@@ -98,24 +105,31 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
     select('planner').value = config.planner;
     select('objective').value = config.rules?.objective ?? 'survey';
     select('landscape').value = config.map ? choice : 'district';
-    if (config.map && choice === 'custom') reader = () => config.map!;
+    if (config.map && choice === 'custom' && !reader) reader = { kind: 'grid', read: () => config.map! };
     input('upload').value = '';
     refresh();
     dialog.showModal();
   };
-  form.oninput = event => { if (event.target !== input('upload')) refresh(); };
+  form.oninput = event => {
+    const field = event.target;
+    if (field instanceof HTMLElement && ['upload', 'road-file', 'latitude', 'longitude', 'km'].includes(field.id)) return;
+    refresh();
+  };
   input('upload').onchange = async () => {
     const file = input('upload').files?.[0];
     if (!file) return;
+    layers.reset();
     const id = ++selection;
     reader = undefined;
+    element('preview').hidden = true;
+    element('vector-options').hidden = true;
     button('apply').disabled = true;
     try {
       const adapter = await openWorld(file);
       if (selection === id) { reader = adapter; refresh(); }
     } catch (error) { if (selection === id) reject(error); }
   };
-  dialog.onclose = () => { selection++; };
+  dialog.onclose = () => { selection++; layers.cancel(); };
   form.onsubmit = event => {
     event.preventDefault();
     const config = refresh();

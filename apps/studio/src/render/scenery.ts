@@ -5,7 +5,7 @@ import { beacon, coverage, streets, type Layer } from './terrain.ts';
 
 type Context = CanvasRenderingContext2D;
 
-function surface(canvas: HTMLCanvasElement, width: number, height: number): Context {
+function clearSurface(canvas: HTMLCanvasElement, width: number, height: number): Context {
   if (canvas.width !== width) canvas.width = width;
   if (canvas.height !== height) canvas.height = height;
   const ctx = canvas.getContext('2d')!;
@@ -63,6 +63,7 @@ export class Scenery {
   #frame?: Snapshot;
   #layer?: Layer;
   #walls?: Uint8Array;
+  #surface?: number[];
   #x = 0;
   #y = 0;
 
@@ -74,14 +75,18 @@ export class Scenery {
     const dirty = this.#frame !== f || this.#layer !== layer;
     const shiftX = (cam.cx - this.#x) * dpi;
     const shiftY = (cam.cy - this.#y) * dpi;
-    const rebuild = key !== this.#key || Math.abs(shiftX) > pad || Math.abs(shiftY) > pad ||
+    const surface = f.geography?.surface;
+    const changedSurface = dirty && (this.#surface?.length !== surface?.length ||
+      surface?.some((v, i) => v !== this.#surface?.[i]));
+    const rebuild = changedSurface || key !== this.#key || Math.abs(shiftX) > pad || Math.abs(shiftY) > pad ||
       (dirty && !sameWalls(this.#walls, walls));
     if (rebuild) {
       this.#key = key;
       this.#x = cam.cx;
       this.#y = cam.cy;
       this.#walls = walls;
-      const bg = surface(this.#architecture, w, h);
+      this.#surface = surface;
+      const bg = clearSurface(this.#architecture, w, h);
       bg.setTransform(dpi, 0, 0, dpi, pad, pad);
       bg.save();
       ground(bg, cam);
@@ -96,7 +101,7 @@ export class Scenery {
     if (dirty || rebuild) {
       this.#frame = f;
       this.#layer = layer;
-      const bg = surface(this.#composite, w, h);
+      const bg = clearSurface(this.#composite, w, h);
       bg.save();
       bg.setTransform(dpi, 0, 0, dpi, pad - dx, pad - dy);
       ground(bg, cam);

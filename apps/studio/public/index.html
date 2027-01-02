@@ -76,6 +76,7 @@
                 <button id="further" title="Zoom out" aria-label="Zoom out">−</button>
                 <button id="fit" title="Fit world" aria-label="Fit world"><i data-icon="radar"></i></button>
               </div>
+              <a id="osm-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" hidden>© OpenStreetMap contributors · ODbL</a>
               <div id="tracked" hidden></div>
               <div id="tip" hidden></div>
               <div id="finish" role="status" hidden></div>
@@ -83,6 +84,7 @@
             <div class="legend">
               <span><i data-icon="agent"></i>Agent</span><span><i data-icon="target"></i>Survivor</span>
               <span><b class="tile explored"></b><span id="surface-key">Explored</span></span>
+              <span id="street-key" hidden><b class="tile street"></b>Street</span>
               <span class="rescue-key"><b class="tile clinic">+</b>Clinic</span>
               <span class="rescue-key"><i data-icon="agent" style="color:var(--gold)"></i>Carrying</span>
               <span><b class="dash"></b>Route</span>
@@ -212,12 +214,32 @@
       </div>
       <div id="importer" hidden>
         <input id="upload" type="file" aria-label="World file" accept=".kml,.geojson,.json,.osm,.xml,.png,.jpg,.jpeg,.webp">
-        <p>Open a Google My Maps KML, GeoJSON, OSM XML, saved grid or floor plan. Polygons block movement, lines form streets and pins mark survivors. For images, dark pixels form walls.</p>
+        <p>Open a Google My Maps KML, GeoJSON, OSM XML, saved grid or floor plan. Vector layers separate boundaries, obstacles, streets and survivor pins. For images, dark pixels form walls.</p>
         <div class="fields">
           <label>Resolution<select id="resolution"><option>48</option><option selected>80</option><option>120</option><option>160</option></select></label>
-          <label>Darkness threshold<input id="threshold" type="range" min="1" max="254" value="135"></label>
-          <label><input id="invert" type="checkbox"> Invert mask</label><label><input id="roads" type="checkbox"> Streets only</label>
+          <label class="image-only">Darkness threshold<input id="threshold" type="range" min="1" max="254" value="135"></label>
+          <label class="image-only"><input id="invert" type="checkbox"> Invert mask</label>
         </div>
+        <section id="vector-options" hidden>
+          <div class="fields">
+            <label>Untagged polygons<select id="polygon-role"><option value="auto">Detect role</option><option value="boundary">Area boundary</option><option value="obstacles">Obstacles</option></select></label>
+            <label>Travel<select id="travel"><option value="auto">Auto</option><option value="roads">Streets only</option><option value="open">Open terrain</option></select></label>
+            <label>Street width<select id="street-width"><option value="1">1 cell</option><option value="3" selected>3 cells</option><option value="5">5 cells</option></select></label>
+          </div>
+          <p id="layer-summary"></p>
+          <label class="layer-file">Add a street layer<input id="road-file" type="file" accept=".geojson,.json,.osm,.xml,.kml"></label>
+          <div class="layer-bar"><span id="road-status" role="status"></span><button type="button" id="whole" hidden>Reset layers</button></div>
+          <details id="osm-options">
+            <summary>Choose a neighborhood or get OpenStreetMap streets</summary>
+            <p>Click the preview or enter a WGS84 center. Get streets sends the selected bounding box and road query to overpass-api.de. Local files stay on your device. <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors · ODbL</a></p>
+            <div class="fields">
+              <label>Latitude<input id="latitude" inputmode="decimal"></label>
+              <label>Longitude<input id="longitude" inputmode="decimal"></label>
+              <label>Square size<select id="km"><option value="0.5">500 m</option><option value="1">1 km</option><option value="2" selected>2 km</option><option value="4">4 km</option></select></label>
+            </div>
+            <div class="layer-bar"><button type="button" id="crop">Zoom locally</button><button type="button" id="get-streets">Get OSM streets</button></div>
+          </details>
+        </section>
       </div>
       <canvas id="preview" aria-label="Map preview"></canvas><p id="map-note" role="status"></p>
       <div class="fields">

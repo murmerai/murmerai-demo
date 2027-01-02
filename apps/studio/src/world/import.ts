@@ -1,10 +1,12 @@
 import { OPEN, WALL, type Blueprint } from '../../../../packages/core/src/index.ts';
 import { connectedCells } from '../../../../packages/scenarios/src/index.ts';
-import { geoJSON, geoXML, project, type Drawing } from './vector.ts';
+import { geoJSON, geoXML, overpass, type Drawing } from './vector.ts';
 
-export interface MaskSettings { size: number; threshold: number; invert: boolean; roads: boolean }
+export interface MaskSettings { size: number; threshold: number; invert: boolean }
 
-type Adapter = (options: MaskSettings) => Blueprint;
+export type Adapter =
+  | { kind: 'vector'; drawing: Drawing; name: string }
+  | { kind: 'image' | 'grid'; read: (options: MaskSettings) => Blueprint };
 
 function surface(w: number, h: number, dark: boolean) {
   const canvas = document.createElement('canvas');
@@ -27,39 +29,20 @@ function raster(ctx: CanvasRenderingContext2D, name: string, options: MaskSettin
   return { width, height, cells, name };
 }
 
-function vector(name: string, drawing: Drawing): Adapter {
-  return options => {
-    const { width, height, polygons, streets, pins } = project(drawing, options.size);
-    const ctx = surface(width, height, options.roads || (!polygons.length && !!streets.length));
-    ctx.fillStyle = '#000';
-    for (const polygon of polygons) {
-      ctx.beginPath();
-      for (const ring of polygon) {
-        ring.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
-        ctx.closePath();
-      }
-      ctx.fill('evenodd');
-    }
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (const line of streets) {
-      ctx.beginPath();
-      line.forEach(([x, y]) => ctx.lineTo(x, y));
-      ctx.stroke();
-    }
-    const result = raster(ctx, name, options);
-    result.targets = pins.map(([x, y]) => Math.floor(y) * width + Math.floor(x));
-    return result;
-  };
-}
-
 export function fromGrid(value: unknown): Blueprint {
   const grid = value as Blueprint;
   if (!Array.isArray(grid.cells) || typeof grid.name !== 'string') throw new Error('Invalid Murmur world');
   const map: Blueprint = { width: grid.width, height: grid.height, name: grid.name.slice(0, 48), cells: grid.cells };
   connectedCells(map);
+  if (grid.geography !== undefined) {
+    const geo = grid.geography;
+    if (!geo || !Array.isArray(geo.surface) || geo.surface.length !== grid.cells.length ||
+        !geo.surface.every((v, i) => Number.isInteger(v) && v >= 0 && v <= 3 && (v < 2 || grid.cells[i] === WALL)) ||
+        !Number.isSafeInteger(geo.lines) || geo.lines < 0 || typeof geo.osm !== 'boolean') {
+      throw new Error('Invalid street overlay');
+    }
+    map.geography = { surface: geo.surface, lines: geo.lines, osm: geo.osm };
+  }
   for (const key of ['targets', 'starts'] as const) {
     const markers = grid[key];
     if (markers !== undefined) {
@@ -80,20 +63,21 @@ export async function openWorld(file: File): Promise<Adapter> {
   const name = file.name.replace(/\.[^.]+$/, '').slice(0, 48);
   if (/\.(png|jpg|jpeg|webp)$/i.test(file.name)) {
     const image = await createImageBitmap(file);
-    return options => {
+    return { kind: 'image', read: options => {
       const k = options.size / Math.max(image.width, image.height);
       const ctx = surface(Math.max(8, Math.round(image.width * k)), Math.max(8, Math.round(image.height * k)), false);
       ctx.drawImage(image, 0, 0, ctx.canvas.width, ctx.canvas.height);
       return raster(ctx, name, options);
-    };
+    } };
   }
   if (/\.kmz$/i.test(file.name)) throw new Error('Export uncompressed .kml or extract the KML inside the KMZ first');
   const text = await file.text();
-  if (text.trimStart().startsWith('<')) return vector(name, geoXML(text));
+  if (text.trimStart().startsWith('<')) return { kind: 'vector', drawing: geoXML(text), name };
   const data: unknown = JSON.parse(text);
   if (data && typeof data === 'object' && 'cells' in data) {
     const map = fromGrid(data);
-    return () => map;
+    return { kind: 'grid', read: () => map };
   }
-  return vector(name, geoJSON(data));
+  const rawOSM = data && typeof data === 'object' && 'elements' in data;
+  return { kind: 'vector', drawing: rawOSM ? overpass(data) : geoJSON(data), name };
 }

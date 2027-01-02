@@ -386,3 +386,18 @@ input[type=range] {height:20px;padding:0;accent-color:var(--mint);cursor:pointer
   .tools button {padding:0 8px}
   #tour-map,#tour-trace {height:clamp(160px,30vh,310px)}
 }
+.street {background:#427396;border:1px solid #7dbadb}
+#osm-credit {position:absolute;bottom:5px;left:6px;background:#07141be8;border-radius:4px;padding:3px 6px;font:11px DM,sans-serif;color:#c6e6f3}
+#config-dialog #vector-options {margin:12px 0;padding:0 12px 12px;background:#0a151f;border:1px solid var(--line);border-radius:8px}
+#vector-options summary,#vector-options a {color:var(--mint)}
+#vector-options summary {cursor:pointer;margin-top:7px;font-weight:700}
+#vector-options p,#road-status {font-size:13px;color:#c5dbe5;overflow-wrap:anywhere}
+#config-dialog #layer-summary {color:var(--gold);margin:8px 0}
+.layer-file {display:grid;gap:6px;color:var(--muted);font-size:13px}
+.layer-file input {width:100%;height:auto;padding:8px;min-width:0}
+.layer-bar {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+#road-status {flex:1}
+#preview.pick {cursor:crosshair}
+#preview {object-fit:contain}
+#vector-options .fields {grid-template-columns:repeat(auto-fit,minmax(122px,1fr))}
+.image-only:has(input:disabled) {display:none}
