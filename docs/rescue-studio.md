@@ -37,6 +37,8 @@ Rescue ends when all passengers reach the clinic. A survey ends on the last dete
 
 **Replay** reconstructs a tick from the seed, original deployment and the operator actions recorded at each tick. **Latest** restores the end of the recorded run. Editing the past discards subsequent interventions. Replay is held in memory until a reset or reload. The live chart and CSV retain the most recent 1,200 samples. The event feed displays 20 recent entries.
 
+CSV rows include the effective planner, sensors, objective, radio, handling, decay and scoring weights for that tick, plus the seed, map identity, strategy and initial agent count. Tick 0 records deployment settings. An edit at a paused tick replaces that tick's sample with the post-edit settings; the next step records them again at the new tick.
+
 **Experiments** uses a separate 100-tick comparison budget. The two strategies receive the original terrain and deployment with the current sensor, navigation and policy settings. Interventions are excluded. To compare edited terrain, save and reimport it first. Play both or drag the shared clock. A finished team holds its last position.
 
 ## Agent and mission model

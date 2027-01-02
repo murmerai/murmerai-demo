@@ -8,7 +8,8 @@ export function createSession(send: (event: Response) => void): (command: Comman
   let focus = 0;
   let end = 0;
   let timer: number | undefined;
-  let history = [sample(mission.metrics)];
+  const currentSample = () => sample(mission.metrics, config, mission.rules);
+  let history = [currentSample()];
   const actions = new Map<number, Edit[]>();
 
   function stop(): void {
@@ -28,13 +29,13 @@ export function createSession(send: (event: Response) => void): (command: Comman
 
   function recordedEdits(): void {
     for (const edit of actions.get(mission.metrics.tick) ?? []) mission.edit(edit);
-    history[history.length - 1] = sample(mission.metrics);
+    history[history.length - 1] = currentSample();
   }
 
   function advance(): void {
     if (mission.phase !== 'searching') return;
     mission.step();
-    history.push(sample(mission.metrics));
+    history.push(currentSample());
     if (history.length > historyLimit) history.shift();
     end = Math.max(end, mission.metrics.tick);
     recordedEdits();
@@ -47,7 +48,7 @@ export function createSession(send: (event: Response) => void): (command: Comman
     for (const key of actions.keys()) if (key > tick) actions.delete(key);
     actions.set(tick, [...(actions.get(tick) ?? []), edit]);
     end = tick;
-    history[history.length - 1] = sample(mission.metrics);
+    history[history.length - 1] = currentSample();
   }
 
   function dispatch(command: Command): void {
@@ -58,7 +59,7 @@ export function createSession(send: (event: Response) => void): (command: Comman
         config = command.config;
         actions.clear();
         end = 0;
-        history = [sample(mission.metrics)];
+        history = [currentSample()];
         focus = Math.min(config.count - 1, 12);
         for (let i = 0; i < command.preview && mission.phase === 'searching'; i++) advance();
         break;
@@ -67,7 +68,7 @@ export function createSession(send: (event: Response) => void): (command: Comman
         const target = Math.max(0, Math.min(command.tick, end));
         if (target < mission.metrics.tick) {
           mission = createMission(config);
-          history = [sample(mission.metrics)];
+          history = [currentSample()];
           recordedEdits();
         }
         while (mission.metrics.tick < target && mission.phase === 'searching') advance();

@@ -41,7 +41,8 @@ export function start(workerUrl: string): void {
     return rules ? { ...config, rules, planner: rules.planner, radius: rules.radius } : config;
   };
 
-  function load(preview = 0): void {
+  function load(preview = 0, next: Config = config): void {
+    config = next;
     resetView();
     frame = undefined;
     send({ type: 'load', config, preview });
@@ -107,11 +108,11 @@ export function start(workerUrl: string): void {
   button('play').onclick = () => {
     if (frame?.playing) return pause();
     if (frame?.snapshot.phase === 'timeout') change({ kind: 'tune', rules: { limit: 0 } });
-    else if (frame?.snapshot.phase !== 'searching') load();
+    else if (frame?.snapshot.phase !== 'searching') load(0, activeConfig());
     play();
   };
   button('step').onclick = () => send({ type: 'step' });
-  button('reset').onclick = () => load();
+  button('reset').onclick = () => load(0, activeConfig());
   button('disable').onclick = () => send({ type: 'disable' });
   select('speed').onchange = () => { if (frame?.playing) play(); };
   select('robot').onchange = () => focus(Number(select('robot').value));

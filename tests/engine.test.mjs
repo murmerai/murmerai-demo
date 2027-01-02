@@ -130,7 +130,10 @@ test('the default mission finishes with all survivors located', () => {
 
 test('paired trials share initial observations and respect their budget', () => {
   const [a, b] = compare(initial, 10);
-  assert.deepEqual(a.samples[0], b.samples[0]);
+  const first = sample => ({ ...sample, settings: { ...sample.settings, strategy: undefined } });
+  assert.deepEqual(first(a.samples[0]), first(b.samples[0]));
+  assert.equal(a.samples[0].settings.strategy, a.strategy);
+  assert.equal(b.samples[0].settings.strategy, b.strategy);
   assert.equal(a.samples.length, 11);
   assert.equal(b.samples.length, 11);
   assert.notEqual(a.strategy, b.strategy);

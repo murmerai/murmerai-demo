@@ -20,7 +20,24 @@ export const rescue: Config = { ...initial, rules: { objective: 'rescue', radio:
 export const historyLimit = 1200;
 export const tickPeriod = (speed: number) => 200 / speed;
 
-export interface Sample extends Metrics { coverage: number }
+export interface SampleSettings {
+  seed: number;
+  agents: number;
+  map: string;
+  objective: Rules['objective'];
+  planner: Planner;
+  radius: number;
+  strategy: Strategy;
+  limit: number;
+  radio: number;
+  handling: number;
+  decay: number;
+  weights: Rules['weights'];
+}
+export interface Sample extends Metrics {
+  coverage: number;
+  settings: SampleSettings;
+}
 export interface Track {
   positions: number[];
   waiting: number[];
@@ -32,8 +49,17 @@ export interface Trial {
   phase: Phase;
   tracks?: Track[];
 }
-export function sample(m: Metrics): Sample {
-  return { ...m, coverage: 100 * m.covered / m.accessible };
+export function sample(m: Metrics, config: Config, rules: Rules): Sample {
+  return {
+    ...m,
+    coverage: 100 * m.covered / m.accessible,
+    settings: {
+      seed: config.seed, agents: config.map?.starts?.length ?? config.count,
+      map: config.map?.name ?? 'Harbor District', objective: rules.objective, planner: rules.planner,
+      radius: rules.radius, strategy: config.strategy, limit: rules.limit, radio: rules.radio,
+      handling: rules.handling, decay: rules.decay, weights: { ...rules.weights },
+    },
+  };
 }
 
 export type Command =

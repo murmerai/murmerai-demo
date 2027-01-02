@@ -19,6 +19,8 @@ interface Unit extends Responder {
 export class Simulation {
   readonly #world: Scenario;
   readonly #policy: Policy;
+  readonly #missionStarts: readonly number[];
+  #eligible: Set<number>;
   #rules: Rules;
   readonly #units: Unit[] = [];
   readonly #metrics: Metrics;
@@ -33,8 +35,10 @@ export class Simulation {
   constructor(world: Scenario, policy: Policy, rules: Rules = defaults) {
     this.#world = structuredClone(world);
     this.#policy = policy;
+    this.#missionStarts = [...world.starts];
     this.#rules = structuredClone(rules);
     const accessible = validate(world, rules);
+    this.#eligible = reachable(world, world.starts);
     this.#metrics = {
       tick: 0, active: 0, found: 0, total: world.targets.length, safe: 0, carried: 0, messages: 0,
       covered: 0, accessible, moves: 0, revisits: 0, conflicts: 0, waits: 0, yields: 0, cycles: 0, reroutes: 0,
@@ -63,6 +67,7 @@ export class Simulation {
   }
 
   get metrics(): Metrics { return { ...this.#metrics }; }
+  get rules(): Rules { return structuredClone(this.#rules); }
 
   get phase(): Phase {
     const m = this.#metrics;
@@ -88,7 +93,7 @@ export class Simulation {
     };
   }
 
-  #observeAndPlan(): void {
+  #sense(): void {
     const world = this.#world;
     const m = this.#metrics;
     this.#occupied.clear();
@@ -104,8 +109,15 @@ export class Simulation {
         }
       }
     }
+  }
+
+  #plan(): void {
+    const world = this.#world;
+    const m = this.#metrics;
+    this.#occupied.clear();
+    for (const unit of this.#units) if (unit.robot.active) this.#occupied.add(unit.robot.at);
     const radio = this.#policy.id === 'swarm' || this.#policy.id === 'coordinated' ? this.#rules.radio : 0;
-    this.#incident.process(world, this.#units, radio, this.#rules.handling);
+    this.#incident.refreshLinks(this.#world, this.#units, radio);
     this.#reserved.clear();
     for (const { robot } of this.#units) {
       if (robot.assignment !== null) this.#reserved.add(robot.assignment);
@@ -127,6 +139,13 @@ export class Simulation {
     if (!running) this.#traffic.reset();
     else if (this.#policy.id === 'coordinated') this.#coordinate();
     else if (this.#incident.base !== null) this.#relieveCongestion();
+  }
+
+  #observeAndPlan(communicate = true): void {
+    this.#sense();
+    const radio = this.#policy.id === 'swarm' || this.#policy.id === 'coordinated' ? this.#rules.radio : 0;
+    this.#incident.process(this.#world, this.#units, radio, this.#rules.handling, communicate);
+    this.#plan();
   }
 
   #coordinate(): void {
@@ -251,7 +270,7 @@ export class Simulation {
     const count = Math.ceil(active.length * ratio);
     for (const unit of shuffle(active, rng).slice(0, count)) this.#remove(unit);
     this.#traffic.reset();
-    this.#observeAndPlan();
+    this.#observeAndPlan(false);
   }
 
   #dispatch(id: number, cell: number | null): void {
@@ -289,11 +308,11 @@ export class Simulation {
     if (changed.some(c => this.#occupied.has(c) || incident.base === c || ground.has(c))) {
       throw new RangeError('Keep occupied streets and the clinic open');
     }
-    const starts = [...this.#occupied];
     const previous = terrain[changed[0]];
     for (const c of changed) terrain[c] = value;
-    const area = reachable(this.#world, incident.base === null ? starts : [incident.base]);
-    if (!starts.length || [...starts, ...ground].some(c => !area.has(c))) {
+    const sources = incident.base === null ? this.#missionStarts : [incident.base];
+    const area = reachable(this.#world, sources.filter(c => terrain[c] === OPEN));
+    if (!area.size || [...this.#occupied, ...ground].some(c => !area.has(c))) {
       for (const c of changed) terrain[c] = previous;
       throw new RangeError('Leave a route to every team and survivor');
     }
@@ -302,6 +321,7 @@ export class Simulation {
       this.#signal[c] = 0;
     }
     this.#metrics.accessible = area.size;
+    this.#eligible = area;
     this.#metrics.covered = 0;
     for (const i of area) this.#metrics.covered += this.#surveyed[i];
     for (const { memory, robot } of this.#units) {
@@ -321,8 +341,24 @@ export class Simulation {
       const rules = structuredClone({ ...this.#rules, ...edit.rules });
       if (rules.objective !== this.#rules.objective) throw new RangeError('Start a new mission to change the objective');
       validateRules(rules);
+      const previous = this.#rules;
+      const sameWeights = (['gain', 'travel', 'trail', 'crowd'] as const)
+        .every(key => previous.weights[key] === rules.weights[key]);
+      const unchanged = (['planner', 'radius', 'decay', 'limit', 'objective', 'radio', 'handling'] as const)
+        .every(key => previous[key] === rules[key]) && sameWeights;
+      if (unchanged) return;
+      const wasSearching = this.phase === 'searching';
       this.#rules = rules;
       incident.record('edit', 'Live settings updated', -1);
+      const limitOnly = previous.planner === rules.planner && previous.radius === rules.radius &&
+        previous.decay === rules.decay && previous.objective === rules.objective &&
+        previous.radio === rules.radio && previous.handling === rules.handling && sameWeights;
+      if (limitOnly) {
+        if (!wasSearching || this.phase !== 'searching') this.#plan();
+        return;
+      }
+      this.#traffic.reset();
+      this.#observeAndPlan(false);
     } else if (edit.kind === 'dispatch') {
       this.#dispatch(edit.id, edit.cell);
     } else if (edit.kind === 'paint') {
@@ -338,8 +374,10 @@ export class Simulation {
         this.#roads([cell], kind === 'wall' ? WALL : OPEN);
       } else {
         if (world.terrain[cell] !== OPEN) throw new RangeError('Choose an open cell');
-        const sources = incident.base !== null ? [incident.base] : [...this.#occupied];
-        if (sources.length && !reachable(world, sources).has(cell)) throw new RangeError('Choose a connected street');
+        if ((kind === 'person' || kind === 'agent') && !this.#eligible.has(cell)) {
+          throw new RangeError('Choose a connected street');
+        }
+        if (kind === 'base' && !this.#eligible.has(cell)) throw new RangeError('Choose a connected street');
         if (kind === 'person') {
           if (incident.ground.includes(cell) || cell === incident.base) throw new RangeError('Choose a vacant street');
           incident.report(cell, this.#units);
@@ -360,7 +398,7 @@ export class Simulation {
       }
     }
     this.#traffic.reset();
-    this.#observeAndPlan();
+    this.#observeAndPlan(false);
   }
 
   snapshot(id = 0): Snapshot {

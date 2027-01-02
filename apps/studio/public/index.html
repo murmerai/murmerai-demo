@@ -204,7 +204,7 @@
     <form id="form">
       <div class="section-head"><h2 id="config-title">Configure mission</h2>
         <button type="button" class="ghost close" aria-label="Close configuration"><i data-icon="close"></i></button></div>
-      <p>Start a new run. Use Live controls to edit the current mission.</p>
+      <p>Start a new run. Set its radio range before the first report exchange. Reset and Run again restart with the current live settings.</p>
       <div class="fields">
         <label>World<select id="landscape">
           <option value="district">Harbor District</option><option value="drill">Street Rescue</option><option value="passing">Passing Lane</option>
@@ -250,6 +250,9 @@
         <label>Sensor range<input id="radius" required type="number" min="1" max="16"></label>
         <label>Strategy<select id="strategy"><option value="coordinated">Coordinated</option><option value="swarm">Swarm</option><option value="independent">Independent</option></select></label>
         <label>Planner<select id="planner"><option value="astar">A*</option><option value="bfs">BFS</option></select></label>
+        <label>Radio range<input id="initial-radio" required type="number" min="0" max="48" step="1"></label>
+        <label>Tick budget<input id="initial-limit" required type="number" min="0" step="1"><small>0 means unlimited</small></label>
+        <label>Handling<input id="initial-handling" required type="number" min="0" max="20" step="1"><small>Ticks at pickup and clinic</small></label>
       </div>
       <div class="dialog-actions"><button class="close" type="button">Cancel</button><button id="apply" class="primary" type="submit">Apply &amp; reset</button></div>
     </form>

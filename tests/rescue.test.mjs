@@ -5,6 +5,7 @@ import { policies } from '../packages/behaviors/src/index.ts';
 import { rescue } from '../packages/protocol/src/index.ts';
 import { createMission, compare } from '../apps/studio/src/mission.ts';
 import { createSession } from '../apps/studio/src/session.ts';
+import { historyCsv } from '../apps/studio/src/ui/format.ts';
 
 const rules = { ...defaults, ...rescue.rules };
 const world = {
@@ -62,6 +63,16 @@ test('radio forwards reports one hop at a time. An independent team gets no peer
   assert.equal(sim.metrics.messages, 1);
   assert.equal(run(spec, { radio: 0, radius: 1 }).metrics.messages, 0);
   assert.equal(run(spec, { radio: 3, radius: 1 }, policies.independent).metrics.messages, 0);
+  const operator = run(spec, { radio: 3, radius: 1 });
+  const messages = operator.metrics.messages;
+  operator.edit({ kind: 'person', cell: 4 });
+  assert.equal(operator.metrics.messages, messages);
+  assert.ok([0, 1, 2].every(id => operator.snapshot(id).focus.contacts.includes(4)));
+  const fresh = createMission({ ...rescue, rules: { ...rescue.rules, radio: 0 } });
+  assert.equal(fresh.metrics.messages, 0);
+  const coordinated = compare({ ...rescue, rules: { ...rescue.rules, radio: 0 } }, 0, true)
+    .find(trial => trial.strategy === 'coordinated');
+  assert.ok(coordinated.samples.every(sample => sample.messages === 0));
 });
 
 test('invalid closures are atomic, valid closures invalidate navigation and do not reset time', () => {
@@ -97,6 +108,69 @@ test('turning off a budget resumes from the current state, with new live planner
   assert.equal(sim.snapshot().rules.radius, 2);
 });
 
+test('a clock-only edit preserves the passing agreement and complete rescue trajectory', () => {
+  const config = { ...rescue, strategy: 'coordinated' };
+  const original = createMission(config);
+  const edited = createMission(config);
+  until(original, 27);
+  until(edited, 27);
+  const before = edited.snapshot(10);
+  edited.edit({ kind: 'tune', rules: { limit: 500 } });
+  const after = edited.snapshot(10);
+  assert.deepEqual(after.traffic, before.traffic);
+  assert.deepEqual(after.robots, before.robots);
+  assert.equal(after.metrics.messages, before.metrics.messages);
+  while (original.phase === 'searching') original.step();
+  while (edited.phase === 'searching') edited.step();
+  assert.equal(original.phase, 'evacuated');
+  assert.equal(edited.phase, 'evacuated');
+  for (const key of ['tick', 'moves', 'safe', 'revisits', 'messages']) {
+    assert.equal(edited.metrics[key], original.metrics[key], key);
+  }
+
+  const deadline = createMission(config);
+  until(deadline, 27);
+  deadline.edit({ kind: 'tune', rules: { limit: 27 } });
+  assert.equal(deadline.phase, 'timeout');
+  deadline.edit({ kind: 'tune', rules: { limit: 28 } });
+  assert.equal(deadline.phase, 'searching');
+  assert.equal(deadline.metrics.tick, 27);
+});
+
+test('a clock-only or no-op tune never creates another radio round', () => {
+  const sim = createMission({ ...rescue, strategy: 'coordinated' });
+  const before = sim.snapshot();
+  const radioEvents = before.events.filter(event => event.kind === 'radio').length;
+  const contacts = before.robots.map((_, id) => sim.snapshot(id).focus.contacts);
+  assert.ok(before.metrics.messages > 0);
+  sim.edit({ kind: 'tune', rules: { limit: 500 } });
+  sim.edit({ kind: 'tune', rules: { limit: 500 } });
+  const after = sim.snapshot();
+  assert.equal(after.metrics.messages, before.metrics.messages);
+  assert.equal(after.events.filter(event => event.kind === 'radio').length, radioEvents);
+  assert.deepEqual(after.robots.map((_, id) => sim.snapshot(id).focus.contacts), contacts);
+});
+
+test('survey reinforcement stays inside the mission reachable area after the team goes offline', () => {
+  const split = {
+    name: 'Split', seed: 1, width: 5, height: 4,
+    terrain: Uint8Array.from([1,1,2,1,1,1,1,2,1,1,1,1,2,1,1,1,1,2,1,1]),
+    starts: [0], targets: [16],
+  };
+  const sim = new Simulation(split, policies.swarm, {
+    ...defaults, objective: 'survey', limit: 0, radius: 3,
+  });
+  assert.equal(sim.metrics.accessible, 8);
+  sim.edit({ kind: 'disable', id: 0 });
+  assert.equal(sim.phase, 'offline');
+  assert.throws(() => sim.edit({ kind: 'agent', cell: 3 }), /connected street/);
+  assert.equal(sim.metrics.covered <= sim.metrics.accessible, true);
+  sim.edit({ kind: 'agent', cell: 1 });
+  assert.equal(sim.snapshot(1).robots[1].at, 1);
+  assert.equal(sim.metrics.accessible, 8);
+  assert.equal(sim.metrics.covered <= sim.metrics.accessible, true);
+});
+
 test('a live replay preserves edits and a new branch drops future edits', () => {
   let frame;
   const send = createSession(data => { frame = structuredClone(data); });
@@ -113,6 +187,36 @@ test('a live replay preserves edits and a new branch drops future edits', () => 
   assert.equal(frame.end, 3);
   for (let i = 0; i < 3; i++) send({ type: 'step' });
   assert.equal(frame.snapshot.metrics.active, 16);
+});
+
+test('history keeps effective settings per tick through edits and seeks', () => {
+  let frame;
+  const send = createSession(data => { frame = structuredClone(data); });
+  send({ type: 'load', config: rescue, preview: 24 });
+  assert.equal(frame.history[0].settings.planner, 'astar');
+  assert.equal(frame.history[0].settings.radius, 3);
+  send({ type: 'edit', edit: { kind: 'tune', rules: { planner: 'bfs', radius: 2 } } });
+  send({ type: 'step' });
+  assert.equal(frame.history[0].settings.planner, 'astar');
+  assert.equal(frame.history[0].settings.radius, 3);
+  assert.equal(frame.history.find(sample => sample.tick === 25).settings.planner, 'bfs');
+  assert.equal(frame.history.find(sample => sample.tick === 25).settings.radius, 2);
+  const rows = historyCsv([{ strategy: 'coordinated', samples: frame.history }])
+    .trimEnd().split('\r\n').map(line => line.split(',').map(value => value.replace(/^"|"$/g, '')));
+  const columns = rows[0];
+  const tick0 = rows.find(row => row[columns.indexOf('tick')] === '0');
+  const tick25 = rows.find(row => row[columns.indexOf('tick')] === '25');
+  assert.equal(tick0[columns.indexOf('planner')], 'astar');
+  assert.equal(tick0[columns.indexOf('radius')], '3');
+  assert.equal(tick25[columns.indexOf('planner')], 'bfs');
+  assert.equal(tick25[columns.indexOf('radius')], '2');
+  for (const field of ['map', 'objective', 'radio', 'handling', 'weight_gain', 'weight_travel', 'weight_trail', 'weight_crowd']) {
+    assert.ok(columns.includes(field), field);
+  }
+  send({ type: 'seek', tick: 0 });
+  send({ type: 'seek', tick: 25 });
+  assert.equal(frame.history[0].settings.planner, 'astar');
+  assert.equal(frame.history.find(sample => sample.tick === 25).settings.planner, 'bfs');
 });
 
 test('the inspector explains actual weighted alternatives on a private map', () => {

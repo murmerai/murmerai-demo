@@ -68,7 +68,20 @@ export class Incident {
     this.record('loss', 'Agent offline', robot.at, robot.id);
   }
 
-  process(grid: Grid, units: Responder[], range: number, handling: number): void {
+  refreshLinks(grid: Grid, units: Responder[], range: number): void {
+    const active = units.filter(u => u.robot.active);
+    this.links = [];
+    if (!range || this.base === null) return;
+    for (let i = 0; i < active.length; i++) {
+      for (let j = i + 1; j < active.length; j++) {
+        if (distance(grid.width, active[i].robot.at, active[j].robot.at) <= range) {
+          this.links.push([active[i].robot.id, active[j].robot.id]);
+        }
+      }
+    }
+  }
+
+  process(grid: Grid, units: Responder[], range: number, handling: number, communicate = true): void {
     const m = this.#metrics;
     const active = units.filter(u => u.robot.active);
     for (const { robot, visible } of active) {
@@ -119,15 +132,15 @@ export class Incident {
         if (waiting.has(cell) || reports.has(cell)) reports.set(cell, { tick: m.tick, present: waiting.has(cell) });
       }
     }
-    this.links = [];
-    if (!range || this.base === null) return;
+    this.refreshLinks(grid, units, range);
+    if (!communicate || !range || this.base === null) return;
     const outbox = active.map(unit => new Map(unit.reports));
+    const connections = new Set(this.links.map(([a, b]) => `${a}:${b}`));
     for (let i = 0; i < active.length; i++) {
       for (let j = i + 1; j < active.length; j++) {
         const a = active[i].robot;
         const b = active[j].robot;
-        if (distance(grid.width, a.at, b.at) > range) continue;
-        this.links.push([a.id, b.id]);
+        if (!connections.has(`${a.id}:${b.id}`)) continue;
         for (const [from, to] of [[i, j], [j, i]]) {
           const receiver = active[to];
           for (const [cell, report] of outbox[from]) {

@@ -37,8 +37,16 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
   const form = element<HTMLFormElement>('form');
   let reader: Awaited<ReturnType<typeof openWorld>> | undefined;
   let choice = 'district';
+  let appliedConfig = get();
+  let selectedLandscape = 'district';
   let selection = 0;
   const layers = streetLayers(refresh);
+
+  function restoreAppliedMap(): void {
+    layers.reset();
+    reader = choice === 'custom' && appliedConfig.map ?
+      { kind: 'grid', read: () => appliedConfig.map! } : undefined;
+  }
 
   function reject(error: unknown): void {
     element('map-note').textContent = error instanceof Error ? error.message : 'Unable to load this map';
@@ -74,6 +82,7 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
       }
       const count = input('count').valueAsNumber;
       const total = input('total').valueAsNumber;
+      const previousRules = appliedConfig.rules ?? {};
       if (raw) {
         preview(raw);
         if (kind === 'drill' && select('objective').value === 'rescue') {
@@ -88,8 +97,13 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
       return {
         seed, count, total, map: raw, radius: input('radius').valueAsNumber,
         planner: select('planner').value as Config['planner'], strategy: select('strategy').value as Config['strategy'],
-        rules: { objective: select('objective').value === 'survey' ? 'survey' : 'rescue', limit: 0, radio: 12,
-          handling: kind === 'drill' ? 5 : 0 },
+        rules: {
+          ...previousRules,
+          objective: select('objective').value === 'survey' ? 'survey' : 'rescue',
+          limit: input('initial-limit').valueAsNumber,
+          radio: input('initial-radio').valueAsNumber,
+          handling: input('initial-handling').valueAsNumber,
+        },
       };
     } catch (error) { reject(error); return undefined; }
   }
@@ -97,6 +111,9 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
   button('configure').onclick = () => {
     pause();
     const config = get();
+    appliedConfig = config;
+    if (!config.map) choice = 'district';
+    restoreAppliedMap();
     input('seed').valueAsNumber = config.seed;
     input('count').valueAsNumber = config.count;
     input('total').valueAsNumber = config.total ?? 16;
@@ -105,13 +122,21 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
     select('planner').value = config.planner;
     select('objective').value = config.rules?.objective ?? 'survey';
     select('landscape').value = config.map ? choice : 'district';
-    if (config.map && choice === 'custom' && !reader) reader = { kind: 'grid', read: () => config.map! };
+    input('initial-radio').valueAsNumber = config.rules?.radio ?? 12;
+    input('initial-limit').valueAsNumber = config.rules?.limit ?? 0;
+    input('initial-handling').valueAsNumber = config.rules?.handling ?? 0;
+    selectedLandscape = select('landscape').value;
     input('upload').value = '';
     refresh();
     dialog.showModal();
   };
   form.oninput = event => {
     const field = event.target;
+    if (field === select('landscape') && select('landscape').value !== selectedLandscape) {
+      if (select('landscape').value === 'drill') input('initial-handling').value = '5';
+      else if (selectedLandscape === 'drill') input('initial-handling').value = '0';
+      selectedLandscape = select('landscape').value;
+    }
     if (field === select('landscape') && select('landscape').value === 'passing') {
       select('objective').value = 'rescue';
       select('strategy').value = 'coordinated';
@@ -134,12 +159,14 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
       if (selection === id) { reader = adapter; refresh(); }
     } catch (error) { if (selection === id) reject(error); }
   };
-  dialog.onclose = () => { selection++; layers.cancel(); };
+  dialog.onclose = () => { selection++; restoreAppliedMap(); };
   form.onsubmit = event => {
     event.preventDefault();
     const config = refresh();
     if (!config) return;
     choice = select('landscape').value;
+    appliedConfig = config;
+    reader = choice === 'custom' && config.map ? { kind: 'grid', read: () => config.map! } : undefined;
     dialog.close();
     apply(config);
   };

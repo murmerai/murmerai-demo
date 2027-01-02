@@ -22,11 +22,12 @@ export function compare(config: Config, ticks = 100, record = false): Trial[] {
   const strategies: Strategy[] = ['swarm', 'independent'];
   if (config.rules?.objective === 'rescue' || config.strategy === 'coordinated') strategies.push('coordinated');
   return strategies.map(strategy => {
-    const simulation = createMission({ ...config, rules: { ...config.rules, limit: 0 }, strategy });
+    const trialConfig = { ...config, rules: { ...config.rules, limit: 0 }, strategy };
+    const simulation = createMission(trialConfig);
     const samples = [];
     const tracks = [];
     for (;;) {
-      samples.push(sample(simulation.metrics));
+      samples.push(sample(simulation.metrics, trialConfig, simulation.rules));
       if (record) {
         const { robots, located } = simulation.snapshot();
         tracks.push({

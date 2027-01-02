@@ -4,6 +4,29 @@ const { resolve } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
+async function downloadText(download) {
+  const stream = await download.createReadStream();
+  let text = '';
+  for await (const chunk of stream) text += chunk;
+  return text;
+}
+
+function parseCsv(text) {
+  return text.trimEnd().split(/\r?\n/).map(line => {
+    const fields = [];
+    let field = '', quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
+      if (quoted && char === '"' && line[i + 1] === '"') { field += '"'; i++; }
+      else if (char === '"') quoted = !quoted;
+      else if (char === ',' && !quoted) { fields.push(field); field = ''; }
+      else field += char;
+    }
+    fields.push(field);
+    return fields;
+  });
+}
+
 async function check(browser, width, url) {
   const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
   const errors = [];
@@ -240,6 +263,95 @@ async function check(browser, width, url) {
   assert.equal(await control('rows').locator('tr').count(), 3);
   await waitFor('rows', 'Evacuated');
   assert.equal(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth), true);
+
+  await control('simulation').click();
+  await control('tune').click();
+  await control('t-radio').fill('0');
+  await control('t-trail').fill('0');
+  await control('limit').fill('77');
+  await control('live').getByText('Done').click();
+  await control('configure').click();
+  await control('planner').selectOption('bfs');
+  await control('apply').click();
+  await waitFor('world-name', 'Passing Lane');
+  await control('tune').click();
+  assert.equal(await control('t-radio').inputValue(), '0');
+  assert.equal(await control('t-trail').inputValue(), '0');
+  assert.equal(await control('limit').inputValue(), '77');
+  await control('live').getByText('Done').click();
+
+  await control('configure').click();
+  await control('landscape').selectOption('district');
+  await control('objective').selectOption('rescue');
+  await control('initial-radio').fill('0');
+  await control('initial-limit').fill('0');
+  await control('apply').click();
+  await waitFor('world-name', 'Harbor District');
+  await waitFor('tick', '000');
+  let csvDownload = page.waitForEvent('download');
+  await control('export').click();
+  let csv = parseCsv(await downloadText(await csvDownload));
+  let header = csv[0];
+  let initial = csv.find(row => row[header.indexOf('tick')] === '0');
+  assert.equal(initial[header.indexOf('radio')], '0');
+  assert.equal(initial[header.indexOf('messages')], '0');
+
+  await control('experiments').click();
+  await waitFor('rows', 'Coordinated');
+  csvDownload = page.waitForEvent('download');
+  await control('export').click();
+  csv = parseCsv(await downloadText(await csvDownload));
+  header = csv[0];
+  const coordinatedRows = csv.filter(row => row[header.indexOf('strategy')] === 'coordinated');
+  assert.ok(coordinatedRows.length > 0);
+  assert.ok(coordinatedRows.every(row => row[header.indexOf('radio')] === '0' &&
+    row[header.indexOf('messages')] === '0'));
+
+  await control('simulation').click();
+  await control('configure').click();
+  await control('landscape').selectOption('custom');
+  const restartMap = { name: 'Planner restart', width: 5, height: 5, cells: Array(25).fill(1),
+    starts: [12], targets: [13], base: 11 };
+  await control('upload').setInputFiles({ name: 'restart.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(restartMap)) });
+  await waitFor('map-note', 'Planner restart');
+  await control('planner').selectOption('bfs');
+  await control('apply').click();
+  await waitFor('world-name', 'Planner restart');
+  await control('speed').selectOption('8');
+  await control('play').click();
+  await waitFor('safe', '1 / 1');
+  await waitFor('status', 'Finished');
+  await control('tune').click();
+  await control('live-planner').selectOption('astar');
+  await control('live').getByText('Done').click();
+  await waitFor('configuration', 'A*');
+  await control('play').click();
+  await waitFor('tick', '000');
+  await waitFor('configuration', 'A*');
+  await control('play').click();
+
+  const alpha = { name: 'Alpha', width: 15, height: 16, cells: Array(240).fill(1) };
+  const bravoCells = Array(240).fill(1);
+  bravoCells[7] = 2;
+  const bravo = { name: 'Bravo', width: 15, height: 16, cells: bravoCells };
+  await control('configure').click();
+  await control('landscape').selectOption('custom');
+  await control('upload').setInputFiles({ name: 'alpha.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(alpha)) });
+  await waitFor('map-note', 'Alpha');
+  await control('apply').click();
+  await waitFor('world-name', 'Alpha');
+  await control('configure').click();
+  await control('upload').setInputFiles({ name: 'bravo.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(bravo)) });
+  await waitFor('map-note', 'Bravo');
+  await page.keyboard.press('Escape');
+  await control('configure').click();
+  await waitFor('map-note', 'Alpha');
+  await control('apply').click();
+  await waitFor('world-name', 'Alpha');
+
   if (url.startsWith('file:')) assert.deepEqual(network, []);
   assert.deepEqual(errors, []);
   await page.close();

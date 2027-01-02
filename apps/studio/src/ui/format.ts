@@ -25,16 +25,31 @@ export function action(from: number, to: number | undefined, width: number): str
   return to > from ? 'Move south' : 'Move north';
 }
 
-export function download(config: Config, groups: Pick<Trial, 'strategy' | 'samples'>[]): void {
-  const lines = ['seed,agents,radius,planner,strategy,tick,covered,accessible,coverage_pct,found,total,active,moves,revisits,conflicts,carried,safe,messages,traffic_waits,yield_moves,cycle_agent_ticks,replanned_moves'];
+export function historyCsv(groups: Pick<Trial, 'strategy' | 'samples'>[]): string {
+  const columns = ['seed', 'agents', 'map', 'objective', 'planner', 'radius', 'strategy', 'tick_budget',
+    'radio', 'handling', 'decay', 'weight_gain', 'weight_travel', 'weight_trail', 'weight_crowd',
+    'tick', 'covered', 'accessible', 'coverage_pct', 'found', 'total', 'active', 'moves', 'revisits',
+    'conflicts', 'carried', 'safe', 'messages', 'traffic_waits', 'yield_moves', 'cycle_agent_ticks',
+    'replanned_moves'];
+  const lines = [columns.join(',')];
+  const csv = (value: string | number) => '"' + String(value).replaceAll('"', '""') + '"';
   for (const { strategy, samples } of groups) {
     for (const p of samples) {
-      lines.push([config.seed, config.count, config.radius, config.planner, strategy, p.tick, p.covered,
-        p.accessible, p.coverage.toFixed(4), p.found, p.total, p.active, p.moves, p.revisits, p.conflicts, p.carried, p.safe, p.messages,
-        p.waits, p.yields, p.cycles, p.reroutes].join(','));
+      const { settings } = p;
+      lines.push([
+        settings.seed, settings.agents, settings.map, settings.objective, settings.planner, settings.radius,
+        settings.strategy ?? strategy, settings.limit, settings.radio, settings.handling, settings.decay,
+        settings.weights.gain, settings.weights.travel, settings.weights.trail, settings.weights.crowd,
+        p.tick, p.covered, p.accessible, p.coverage.toFixed(4), p.found, p.total, p.active, p.moves,
+        p.revisits, p.conflicts, p.carried, p.safe, p.messages, p.waits, p.yields, p.cycles, p.reroutes,
+      ].map(csv).join(','));
     }
   }
-  const file = new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+  return lines.join('\r\n') + '\r\n';
+}
+
+export function download(config: Config, groups: Pick<Trial, 'strategy' | 'samples'>[]): void {
+  const file = new Blob([historyCsv(groups)], { type: 'text/csv;charset=utf-8' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(file);
   link.download = `murmur-${config.seed}-${groups.length === 1 ? 'mission' : 'comparison'}.csv`;
