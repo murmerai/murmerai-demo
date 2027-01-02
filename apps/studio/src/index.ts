@@ -160,13 +160,15 @@ export function start(workerUrl: string): void {
   }
   presentation(pause);
   button('review').onclick = () => send({ type: 'seek', tick: snapshot().metrics.tick - 1 });
-  configure(activeConfig, next => { config = next;
-    if (next.map?.name === 'Passing Lane') {
+  configure(activeConfig, (next, passing) => {
+    config = next;
+    if (passing) {
       select('layer').value = 'traffic';
       button('flat').click();
     }
     load();
-    displayLayer(); }, pause);
+    displayLayer();
+  }, pause);
   liveControls(snapshot, change);
   function runComparison(): void {
     stopPlayback?.();

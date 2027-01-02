@@ -52,7 +52,7 @@ export function updatePanels(frame: Snapshot, config: Config, playing: boolean, 
   const done = frame.phase !== 'searching';
   const status = element('status');
   status.classList.toggle('live', playing);
-  status.textContent = frame.phase === 'timeout' ? 'Budget pause' : done ? 'Finished' : playing ? 'Running' : 'Paused';
+  status.textContent = frame.phase === 'blocked' ? 'Blocked' : frame.phase === 'timeout' ? 'Budget pause' : done ? 'Finished' : playing ? 'Running' : 'Paused';
   button('play').disabled = false;
   button('review').hidden = !done || !m.tick;
   button('step').disabled = done;
@@ -66,7 +66,7 @@ export function updatePanels(frame: Snapshot, config: Config, playing: boolean, 
   element('moves').textContent = formatNumber(m.moves);
   element('repeat').textContent = percent(m.moves ? m.revisits * 100 / m.moves : 0);
   element('finish').hidden = !done;
-  const notice = { evacuated: 'Everyone evacuated · Add a survivor to reopen', located: 'All survivors located', offline: 'All agents offline', timeout: 'Budget reached · Continue to remove the limit', searching: '' };
+  const notice = { blocked: 'Single lane blocked · Clear a side cell or move the clinic', evacuated: 'Everyone evacuated · Add a survivor to reopen', located: 'All survivors located', offline: 'All agents offline', timeout: 'Budget reached · Continue to remove the limit', searching: '' };
   element('finish').textContent = notice[frame.phase];
   element('world-name').textContent = frame.name;
   element('mode').textContent = frame.base === null ? 'Search only' : 'Search & rescue';

@@ -32,7 +32,7 @@ function preview(map: Blueprint): void {
     connected.size + ' connected cells' + (pins.size ? ' · ' + pins.size + ' pins' : '');
 }
 
-export function configure(get: () => Config, apply: (config: Config) => void, pause: () => void): void {
+export function configure(get: () => Config, apply: (config: Config, passing: boolean) => void, pause: () => void): void {
   const dialog = element<HTMLDialogElement>('config-dialog');
   const form = element<HTMLFormElement>('form');
   let reader: Awaited<ReturnType<typeof openWorld>> | undefined;
@@ -141,6 +141,6 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
     if (!config) return;
     choice = select('landscape').value;
     dialog.close();
-    apply(config);
+    apply(config, choice === 'passing' && config.strategy === 'coordinated');
   };
 }

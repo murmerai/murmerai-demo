@@ -59,3 +59,26 @@ export function markLane(world: Scenario, memory: Memory, start: number, base: n
   }, 'astar').path;
   learnTerrain(world, memory, path);
 }
+
+/** On a simple path agents cannot change order. The last carrier must leave
+ * one distinct space for each agent ahead of it, even at the clinic door.
+ * Branches and rings are inconclusive, so never halt those missions here. */
+export function singleFileBlock(world: Scenario, base: number, carrier: number, positions: Set<number>): boolean {
+  const cells = reachable(world, [base]);
+  let end: number | undefined;
+  for (const c of cells) {
+    const degree = neighbors(world, c).filter(n => cells.has(n)).length;
+    if (degree > 2) return false;
+    if (degree === 1) end = c;
+  }
+  if (end === undefined) return false;
+  const path = [end];
+  for (let i = 0; i < path.length; i++) {
+    const next = neighbors(world, path[i]).find(n => cells.has(n) && n !== path[i - 1]);
+    if (next !== undefined) path.push(next);
+  }
+  const before = path.slice(0, path.indexOf(carrier)).filter(c => positions.has(c)).length;
+  const last = path.length - positions.size + before;
+  const clinicIndex = path.indexOf(base);
+  return clinicIndex + 1 < before || clinicIndex - 1 > last;
+}

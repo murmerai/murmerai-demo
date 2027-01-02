@@ -2,6 +2,14 @@
 
 Murmur lets a class observe how robots explore, coordinate and recover from a failed delivery. Run `npm run dev` with Node 24.12 or newer. For an offline classroom, open the generated `dist/Murmur-Studio.html` in a browser with JavaScript enabled.
 
+## Passing Lane
+
+Studio starts in Coordinated mode. Choose Worlds → Passing Lane and step twice. Check A-03 in Why this move? and compare the three rescue strategies in Experiments. The spatial trace explains the original planner. The coordination layer shows the scheduled movements. Mint marks the selected route, amber marks a yielding unit and coral rings mark conflicts.
+
+Robots select tasks locally. The simulator schedules five ticks of intent, reserves occupied cells through departure, and executes only the first tick. Timed A* allows waits. DFS flags cycles in first-step dependencies. Waiting raises priority, passing agreements hold a bay briefly, and stalled requests can displace a chain of up to four peers. Edits discard agreements. These bounded plans can still stall. On a single unbranched path, the simulator pauses if the last carrier cannot reach a handoff cell without overtaking. Open a side street or relocate the clinic to resume.
+
+Run `node benchmarks/traffic.mjs` for the matched comparisons. CSV cycle counts are agent-ticks in wait rings. Rejections count moves blocked by the final safety check. A zero rejection count alone cannot prove progress.
+
 ## A first mission
 
 The default case opens at tick 24 with 16 robots on Harbor District, seed 111. Eleven people have been located. Six are aboard and two have reached the clinic. The remaining three known locations are waiting for pickup. Five people are still hidden.
@@ -37,7 +45,7 @@ Rescue ends when all passengers reach the clinic. A survey ends on the last dete
 
 **Replay** reconstructs a tick from the seed, original deployment and the operator actions recorded at each tick. **Latest** restores the end of the recorded run. Editing the past discards subsequent interventions. Replay is held in memory until a reset or reload. The live chart and CSV retain the most recent 1,200 samples. The event feed displays 20 recent entries.
 
-**Experiments** uses a separate 100-tick comparison budget. The two strategies receive the original terrain and deployment with the current sensor, navigation and policy settings. Interventions are excluded. To compare edited terrain, save and reimport it first. Play both or drag the shared clock. A finished team holds its last position.
+**Experiments** uses a separate 100-tick comparison budget. The strategies receive the original terrain and deployment with the current sensor, navigation and policy settings. Interventions are excluded. To compare edited terrain, save and reimport it first. Play all or drag the shared clock. A finished team holds its last position.
 
 ## Agent and mission model
 
@@ -89,4 +97,4 @@ Try the small [KML example](examples/courtyard.kml) or [editable JSON world](exa
 
 ## Reference runs
 
-In rescue mode with seed 111, 16 agents, default weights, radio range 12 and A*, the swarm delivers 15 people in the first 100 ticks. The independent team delivers 14. With the default unlimited clock the swarm delivers the sixteenth person at tick 115. Three responders on the same seed with BFS finish at tick 468. These cases illustrate behavior under specific settings. The [ten-map study](ai-project.md#evaluation) separately evaluates detection only.
+In rescue mode with seed 111, 16 agents, default weights, radio range 12 and A*, the original Swarm strategy delivers 15 people in the first 100 ticks. The independent team delivers 14. With the default unlimited clock the original Swarm strategy delivers the sixteenth person at tick 115. Three responders on the same seed with BFS finish at tick 468. These cases illustrate behavior under specific settings. The [ten-map study](ai-project.md#evaluation) separately evaluates detection only.

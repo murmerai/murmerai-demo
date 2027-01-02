@@ -1,14 +1,14 @@
 import { distance, inside, neighbors, search } from '../../search/src/index.ts';
 import {
-  defaults, OPEN, WALL, type Decision, type Edit, type Metrics, type Perception, type Phase,
+  defaults, OPEN, WALL, type Decision, type Edit, type Intent, type Metrics, type Perception, type Phase,
   type Policy, type Rules, type Scenario, type Snapshot,
 } from './model.ts';
 import { createMemory, learnTerrain, navigation, observe, sense, type Memory } from './perception.ts';
 import { randomFrom, shuffle } from './random.ts';
 import { intervention } from './dispatch.ts';
 import { Incident, type Responder } from './incident.ts';
-import { clinic, markLane, reachable, validate, validateRules } from './world.ts';
-import { Traffic, type Intent } from './traffic.ts';
+import { clinic, markLane, reachable, singleFileBlock, validate, validateRules } from './world.ts';
+import { Traffic } from './traffic.ts';
 
 interface Unit extends Responder {
   memory: Memory;
@@ -26,6 +26,8 @@ export class Simulation {
   readonly #footprints: Uint8Array;
   readonly #signal: Float32Array;
   readonly #incident: Incident;
+  #lastCarrier: number | null = null;
+  #blocked = false;
   readonly #traffic = new Traffic();
   readonly #occupied = new Set<number>();
   readonly #reserved = new Set<number>();
@@ -69,6 +71,7 @@ export class Simulation {
     if (this.#incident.base === null && m.found === m.total) return 'located';
     if (m.safe === m.total) return 'evacuated';
     if (m.active === 0) return 'offline';
+    if (this.#blocked) return 'blocked';
     return this.#rules.limit && m.tick >= this.#rules.limit ? 'timeout' : 'searching';
   }
 
@@ -110,6 +113,15 @@ export class Simulation {
     for (const { robot } of this.#units) {
       if (robot.assignment !== null) this.#reserved.add(robot.assignment);
     }
+    // The order proof only changes after an intervention or a new carrier.
+    const baseCell = this.#incident.base;
+    const carrier = this.#policy.id === 'coordinated' && m.safe + 1 === m.total && m.carried === 1 && m.active > 1
+      ? this.#units.find(u => u.robot.cargo !== null)?.robot : undefined;
+    if (carrier && baseCell !== null && carrier.id !== this.#lastCarrier) {
+      this.#blocked = singleFileBlock(world, baseCell, carrier.at, this.#occupied);
+      if (this.#blocked) this.#incident.record('traffic', 'No passing space. Open a bay', carrier.at, carrier.id);
+    }
+    this.#lastCarrier = carrier?.id ?? null;
     const running = this.phase === 'searching';
     for (const unit of this.#units) {
       if (!running || !unit.robot.active) { unit.decision = null; continue; }
@@ -245,11 +257,13 @@ export class Simulation {
 
   disable(ratio: number): void {
     if (!(ratio > 0 && ratio <= 1)) throw new RangeError('Ratio must be in (0, 1]');
-    if (this.phase !== 'searching') return;
+    if (this.phase !== 'searching' && this.phase !== 'blocked') return;
     const active = this.#units.filter(unit => unit.robot.active);
     const rng = randomFrom(this.#world.seed ^ this.#metrics.tick ^ active.length);
     const count = Math.ceil(active.length * ratio);
     for (const unit of shuffle(active, rng).slice(0, count)) this.#remove(unit);
+    this.#blocked = false;
+    this.#lastCarrier = null;
     this.#traffic.reset();
     this.#observeAndPlan();
   }
@@ -359,6 +373,8 @@ export class Simulation {
         }
       }
     }
+    this.#blocked = false;
+    this.#lastCarrier = null;
     this.#traffic.reset();
     this.#observeAndPlan();
   }

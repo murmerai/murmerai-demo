@@ -87,7 +87,7 @@ export interface Metrics {
   messages: number;
 }
 
-export type Phase = 'searching' | 'located' | 'evacuated' | 'timeout' | 'offline';
+export type Phase = 'searching' | 'located' | 'evacuated' | 'blocked' | 'timeout' | 'offline';
 export type Objective = 'survey' | 'rescue';
 export interface Robot {
   id: number;
@@ -184,4 +184,14 @@ export interface TrafficPlan {
   mode: 'clear' | 'wait' | 'yield' | 'hold' | 'detour' | 'blocked';
   cycle: boolean;
   looping: boolean;
+}
+
+export interface Intent {
+  id: number;
+  at: number;
+  route: readonly number[];
+  urgency: number;
+  fixed: boolean;
+  looping: boolean;
+  open: (cell: number) => boolean;
 }

@@ -131,3 +131,39 @@ test('road edits and loss cancel stale promises and replay the identical schedul
   send({ type: 'seek', tick: 3 });
   assert.deepEqual(frame, final);
 });
+
+test('persistent waits unlock a chain tail first while a transfer remains immovable', () => {
+  const t = new Traffic();
+  const lead = intent(0, [0, 1, 2, 3], 12);
+  const a = intent(1, [1]);
+  const b = intent(2, [2]);
+  for (let tick = 0; tick < 3; tick++) {
+    t.plan(line, [lead, { ...a, fixed: true }, b], tick);
+    assert.equal(t.plans.get(0).path[1], 0);
+    t.advance();
+  }
+  t.plan(line, [lead, a, b], 3);
+  assert.equal(t.plans.get(2).path[1], 3);
+  assert.equal(t.plans.get(1).path[2], 2);
+  assert.equal(t.plans.get(0).path[3], 1);
+});
+
+test('four-way intersection awards the shared vertex to the highest priority', () => {
+  const t = new Traffic();
+  t.plan({ width: 3, height: 3 }, [intent(0, [1, 4, 7]), intent(1, [3, 4, 5]),
+    intent(2, [5, 4, 3], 12), intent(3, [7, 4, 1])], 0);
+  assert.deepEqual([...t.plans.values()].filter(p => p.path[1] === 4).map(p => p.id), [2]);
+});
+
+test('a proven single-file obstruction pauses until an operator opens a passing bay', () => {
+  const map = passingLane();
+  map.cells[37] = 2;
+  const sim = createMission({ ...config, map });
+  sim.step();
+  assert.equal(sim.phase, 'blocked');
+  assert.equal(sim.metrics.carried, 1);
+  sim.edit({ kind: 'clear', cell: 37 });
+  assert.equal(sim.phase, 'searching');
+  for (let i = 0; i < 30; i++) sim.step();
+  assert.equal(sim.phase, 'evacuated');
+});

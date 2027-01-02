@@ -1,17 +1,8 @@
 import { distance, neighbors, Reservations, timedRoute, type Grid } from '../../search/src/index.ts';
-import type { TrafficPlan } from './model.ts';
+import { displacement } from './recovery.ts';
+import type { Intent, TrafficPlan } from './model.ts';
 
 export const horizon = 5;
-
-export interface Intent {
-  id: number;
-  at: number;
-  route: readonly number[];
-  urgency: number;
-  fixed: boolean;
-  looping: boolean;
-  open: (cell: number) => boolean;
-}
 
 interface Agreement {
   owner: number;
@@ -66,7 +57,7 @@ function turnout(grid: Grid, unit: Intent, lane: readonly number[], occupied: Ma
 }
 
 export class Traffic {
-  plans = new Map<number, TrafficPlan>();
+  readonly plans = new Map<number, TrafficPlan>();
   readonly #agreements = new Map<number, Agreement>();
   readonly #age = new Map<number, number>();
 
@@ -109,6 +100,24 @@ export class Traffic {
         owners.add(deal.owner);
       }
     }
+    // Escalate only persistent waits. Chain members plan tail first so
+    // followers can reserve the released cell after the clearance tick.
+    const rank = new Map<number, number>();
+    const held = new Set([...owners, ...agreements.keys()]);
+    const occupants = new Map(intents.map(i => [i.at, i]));
+    for (const lead of order) {
+      if (held.has(lead.id) || lead.fixed || (this.#age.get(lead.id) ?? 0) < 3 || !edges.has(lead.id)) continue;
+      const chain = displacement(grid, lead, occupants, held, claimed, horizon - 1);
+      if (!chain.size) continue;
+      owners.add(lead.id);
+      held.add(lead.id);
+      for (const [id, bay] of chain) {
+        agreements.set(id, { owner: lead.id, bay, until: tick + horizon });
+        claimed.add(bay);
+        held.add(id);
+        rank.set(id, rank.size);
+      }
+    }
     const priorityLane = new Set<number>();
     // Backtrack to the other side of a face-off if the first side has no exit.
     for (const lead of order) {
@@ -120,14 +129,14 @@ export class Traffic {
         if (priorityLane.has(id)) continue;
         const other = agents.get(id)!;
         if (lead.urgency >= 5 && !cycles.has(lead.id)) priorityLane.add(id);
-        if (other.fixed) continue;
+        if (other.fixed) break;
         const following = other.route.length > 1 && other.route[1] === lane[k + 1];
         if (following && lead.urgency <= other.urgency) continue;
         if (other.route.length > 1 && !other.looping && !cycles.has(id) &&
             (priority(other) > priority(lead) || !lane.includes(other.route[1]))) continue;
         const bay = turnout(grid, other, lane, occupied, claimed);
         if (bay === undefined || (following && lane.includes(bay))) continue;
-        if (lane.includes(bay) && other.route.length && lane.indexOf(other.route[1]) === -1) continue;
+        if (lane.includes(bay) && other.route.length > 1 && !lane.includes(other.route[1])) continue;
         agreements.set(id, { owner: lead.id, bay, until: tick + (lane.includes(bay) ? 1 : horizon) });
         claimed.add(bay);
         owners.add(lead.id);
@@ -136,7 +145,8 @@ export class Traffic {
 
     // Plan clearing maneuvers before their beneficiaries. Each lower-ranked
     // robot still has a guaranteed legal fallback: hold its original cell.
-    order.sort((a, b) => Number(agreements.has(b.id)) - Number(agreements.has(a.id)));
+    const sequence = (id: number) => rank.get(id) ?? (agreements.has(id) ? rank.size : rank.size + 1);
+    order.sort((a, b) => sequence(a.id) - sequence(b.id));
     this.plans.clear();
     for (const unit of order) {
       const { id, at, route, open } = unit;
@@ -152,7 +162,7 @@ export class Traffic {
         break;
       }
       if (deal || conflict !== undefined) {
-        path = timedRoute(grid, table, id, at, deal?.bay ?? path[horizon], open);
+        path = timedRoute(grid, table, id, at, deal?.bay ?? path[horizon], open, deal ? undefined : route[1]);
       }
       table.reserve(id, path);
       const stopped = path[1] === at;
