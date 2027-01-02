@@ -22,6 +22,7 @@ export class Reservations {
       const owner = this.slots[i].get(cell);
       if (owner !== undefined && owner !== id) return owner;
     }
+    return undefined;
   }
 
   /** Unplanned units start parked. Replace that hold atomically with a full schedule. */
