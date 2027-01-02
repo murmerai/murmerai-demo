@@ -97,7 +97,7 @@ function roadBounds(regions: Polygon[], lines: Point[][]): Bounds | undefined {
   if (!regions.length || !lines.length) return;
   const bounds = extent(regions.flat(2)), roads = extent(lines.flat());
   const span = (b: Bounds) => Math.max(b.right - b.left, b.top - b.bottom);
-  if (span(roads) * 4 < span(bounds)) return roads;
+  return span(roads) * 4 < span(bounds) ? roads : undefined;
 }
 
 export function vectorWorld(name: string, input: Drawing, options: StreetOptions) {
