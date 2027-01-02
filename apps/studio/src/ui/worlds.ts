@@ -47,6 +47,8 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
 
   function refresh(): Config | undefined {
     const kind = select('landscape').value;
+    if (kind !== 'custom') layers.cancel();
+    if (layers.busy()) return;
     element('importer').hidden = kind !== 'custom';
     const seed = input('seed').valueAsNumber;
     input('total').readOnly = input('count').readOnly = false;
@@ -108,13 +110,19 @@ export function configure(get: () => Config, apply: (config: Config) => void, pa
     refresh();
     dialog.showModal();
   };
-  form.oninput = event => { if (event.target !== input('upload')) refresh(); };
+  form.oninput = event => {
+    const field = event.target;
+    if (field instanceof HTMLElement && ['upload', 'road-file', 'latitude', 'longitude', 'km'].includes(field.id)) return;
+    refresh();
+  };
   input('upload').onchange = async () => {
     const file = input('upload').files?.[0];
     if (!file) return;
     layers.reset();
     const id = ++selection;
     reader = undefined;
+    element('preview').hidden = true;
+    element('vector-options').hidden = true;
     button('apply').disabled = true;
     try {
       const adapter = await openWorld(file);

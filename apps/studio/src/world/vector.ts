@@ -3,6 +3,7 @@ export type Polygon = Point[][];
 export interface Bounds { left: number; right: number; top: number; bottom: number }
 export interface Drawing {
   polygons: Polygon[];
+  multipart?: boolean;
   regions: Polygon[];
   blocks: Polygon[];
   streets: Point[][];
@@ -59,8 +60,8 @@ export function geoJSON(value: unknown): Drawing {
         case 'MultiPolygon':
           for (const rings of coordinates) {
             const group = polygons(drawing, tags);
-            const target = group === drawing.polygons && depth <= 2 ? drawing.regions : group;
-            target.push(rings.map((ring: unknown[]) => ring.map(point)));
+            if (group === drawing.polygons) drawing.multipart = true;
+            group.push(rings.map((ring: unknown[]) => ring.map(point)));
           }
           break;
         case 'MultiLineString': case 'MultiPoint':
@@ -134,6 +135,7 @@ export function extent(points: Point[]): Bounds {
 /** Fit all layers with one projection. Keep an inverse for picking a neighborhood. */
 export function project(drawing: Drawing, size: number, crop?: Bounds) {
   const { polygons, regions, blocks, streets, pins } = drawing;
+  if (!Number.isInteger(size) || size < 20 || size > 160) throw new Error('Use a 20–160 cell resolution');
   const points = [...polygons.flat(2), ...regions.flat(2), ...blocks.flat(2), ...streets.flat(), ...pins];
   if (points.length > 120000 || pins.length > 128) {
     throw new Error('Use a local area with up to 120,000 vertices and 128 markers');

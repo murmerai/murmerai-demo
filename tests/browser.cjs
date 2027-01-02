@@ -156,6 +156,22 @@ async function check(browser, width, url) {
   const geo = { type: 'LineString', coordinates: [[30, 31], [31, 32]] };
   await control('upload').setInputFiles({ name: 'Lane.geojson', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(geo)) });
   await waitFor('map-note', 'Lane');
+  const boundary = { type: 'Polygon', coordinates: [[[25,22],[35,22],[35,32],[25,32],[25,22]]] };
+  await control('upload').setInputFiles({ name: 'Area.geojson', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(boundary)) });
+  await waitFor('layer-summary', 'No street geometry');
+  await control('resolution').selectOption('160');
+  await control('road-file').setInputFiles({ name: 'Local.geojson', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ type: 'LineString', coordinates: [[31.2,30.04],[31.25,30.05]] })) });
+  await waitFor('layer-summary', 'Street travel');
+  await control('street-width').selectOption('1');
+  await waitFor('map-note', '189 connected cells');
+  await control('apply').click();
+  await waitFor('world-name', 'Area');
+  assert.ok(await control('street-key').isVisible());
+  await control('step').click();
+  await waitFor('tick', '001');
+  await openCustom();
   await control('upload').setInputFiles(resolve('docs/assets/field.png'));
   await control('invert').check();
   await waitFor('map-note', 'field');

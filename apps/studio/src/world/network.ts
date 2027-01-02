@@ -68,31 +68,50 @@ function streets(width: number, height: number, lines: Point[][], diameter: numb
       high = Math.min(high, ((d > 0 ? limit : 0) - a) / d);
     }
     if (low > high) continue;
-    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) * (high - low)));
-    let previous = -1;
-    for (let n = 0; n <= steps; n++) {
-      const t = low + (high - low) * n / steps;
-      const a = Math.min(width - 1, Math.max(0, Math.floor(x + t * dx)));
-      const b = Math.min(height - 1, Math.max(0, Math.floor(y + t * dy)));
-      if (previous >= 0 && previous !== a) mark(previous, b);
+    // Quantize the endpoints once. Repeatedly flooring projected floats can
+    // jump across a whole column on a long one-cell-wide street.
+    const cell = (v: number, limit: number) => Math.min(limit - 1, Math.max(0, Math.floor(v)));
+    const x0 = cell(x + low * dx, width), y0 = cell(y + low * dy, height);
+    const x1 = cell(x + high * dx, width), y1 = cell(y + high * dy, height);
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    let lastX = x0, lastY = y0;
+    mark(x0, y0);
+    for (let n = 1; n <= steps; n++) {
+      const a = Math.round(x0 + (x1 - x0) * n / steps);
+      const b = Math.round(y0 + (y1 - y0) * n / steps);
+      if (a !== lastX && b !== lastY) {
+        if (a > lastX) mark(lastX, b);
+        else mark(a, lastY);
+      }
       mark(a, b);
-      previous = a;
+      lastX = a;
+      lastY = b;
     }
   }
   return result;
 }
 
+/** A national outline should not shrink a small embedded road network to
+ * a single cell. Preserve full extent for comparable layers and open land. */
+function roadBounds(regions: Polygon[], lines: Point[][]): Bounds | undefined {
+  if (!regions.length || !lines.length) return;
+  const bounds = extent(regions.flat(2)), roads = extent(lines.flat());
+  const span = (b: Bounds) => Math.max(b.right - b.left, b.top - b.bottom);
+  if (span(roads) * 4 < span(bounds)) return roads;
+}
+
 export function vectorWorld(name: string, input: Drawing, options: StreetOptions) {
   const { overlay, size, polygons = 'auto', travel = 'auto' } = options;
   const region = polygons === 'boundary' || (polygons === 'auto' && input.source === 'geojson' &&
-    !input.regions.length && input.polygons.length === 1);
-  const lines = [...input.streets, ...overlay?.streets ?? []];
+    !input.regions.length && (input.polygons.length === 1 || input.multipart));
+  const lines = [...input.streets, ...(overlay?.streets ?? [])];
   if (travel === 'roads' && !lines.length) throw new Error('No streets. Add a street layer or choose open terrain.');
   const roadsOnly = travel === 'roads' || (travel === 'auto' && lines.length > 0 &&
     (input.source !== 'kml' || !input.polygons.length || !!overlay));
-  const regions = [...input.regions, ...region ? input.polygons : []];
-  const blocks = [...input.blocks, ...region ? [] : input.polygons, ...overlay?.blocks ?? []];
-  const crop = options.crop ?? (overlay ? extent(overlay.streets.flat()) : undefined);
+  const regions = [...input.regions, ...(region ? input.polygons : [])];
+  const blocks = [...input.blocks, ...(region ? [] : input.polygons), ...(overlay?.blocks ?? [])];
+  const crop = options.crop ?? (overlay ? extent(overlay.streets.flat()) :
+    roadsOnly ? roadBounds(regions, lines) : undefined);
   const fit = project({ ...input, polygons: [], regions, blocks, streets: lines }, size, crop);
   const { width, height } = fit;
   const inside = fill(width, height, fit.regions);
@@ -114,7 +133,8 @@ export function vectorWorld(name: string, input: Drawing, options: StreetOptions
     .map(([x, y]) => Math.floor(y) * width + Math.floor(x));
   const info = [regions.length + ' boundaries', blocks.length + ' obstacles', lines.length + ' street lines',
     roadCells + ' street cells', roadsOnly ? 'Street travel' : 'Open terrain'];
+  if (crop && !options.crop) info.push('Fitted to street extent');
   if (fit.pins.length !== map.targets.length) info.push('Pins outside this view excluded');
-  if (!lines.length) info.push('No street geometry. Add roads below or run on open terrain.');
+  if (!lines.length) info.push('No street geometry. Add a street layer, get OSM streets or run on open terrain.');
   return { map, fit, info: info.join(' · ') };
 }

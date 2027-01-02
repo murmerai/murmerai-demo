@@ -65,6 +65,7 @@ export function streetLayers(refresh: () => void) {
     pending = job;
     const timeout = setTimeout(() => job.abort(), 24000);
     button('get-streets').disabled = true;
+    button('apply').disabled = true;
     status.textContent = 'Reading streets…';
     try {
       const bounds = file ? undefined : area();
@@ -76,13 +77,12 @@ export function streetLayers(refresh: () => void) {
       crop = bounds;
       status.textContent = file?.name ?? 'OpenStreetMap streets';
       button('whole').hidden = false;
-      refresh();
     } catch (error) {
       if (job === pending) status.textContent = error instanceof TypeError || job.signal.aborted ?
         'Street download failed. Add a local GeoJSON or OSM layer.' : String(error);
     } finally {
       clearTimeout(timeout);
-      if (pending === job) cancel();
+      if (pending === job) { cancel(); refresh(); }
     }
   }
   button('whole').onclick = () => { reset(); refresh(); };
@@ -100,5 +100,5 @@ export function streetLayers(refresh: () => void) {
     const file = input('road-file').files?.[0];
     if (file) void load(file);
   };
-  return { read, reset, cancel };
+  return { read, reset, cancel, busy: () => !!pending };
 }

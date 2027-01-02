@@ -400,3 +400,4 @@ input[type=range] {height:20px;padding:0;accent-color:var(--mint);cursor:pointer
 #preview.pick {cursor:crosshair}
 #preview {object-fit:contain}
 #vector-options .fields {grid-template-columns:repeat(auto-fit,minmax(122px,1fr))}
+.image-only:has(input:disabled) {display:none}
